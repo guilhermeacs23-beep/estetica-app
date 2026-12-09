@@ -45,6 +45,7 @@ function IconStar()      { return <svg width="32" height="32" viewBox="0 0 24 24
 function IconChatbot()   { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> }
 function IconGlobe()     { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> }
 function IconWhatsApp()  { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> }
+function IconKey()       { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2"/><path d="m16 7 3 3"/><path d="m19 4 2 2"/></svg> }
 function IconLock()      { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> }
 
 const MODULOS_ATIVOS = [
@@ -56,6 +57,9 @@ const MODULOS_ATIVOS = [
   { href: "/dashboard-financeiro", label: "FINANCEIRO",      icon: <IconDollar /> },
   { href: "/servicos",          label: "SERVIÇOS",           icon: <IconGear /> },
   { href: "/funcionarios",      label: "FUNCIONÁRIOS",       icon: <IconUser /> },
+  // Logins do sistema. Ficava so no menu lateral, que no celular nao aparece:
+  // em 09/12 o Alex procurou em FUNCIONARIOS (cadastro de comissao) e nao achou.
+  { href: "/usuarios",          label: "USUÁRIOS\n(ACESSOS)",  icon: <IconKey /> },
   { href: "/relatorios",        label: "RELATÓRIOS",         icon: <IconChart /> },
   { href: "/painel-tv",         label: "PAINEL TV",          icon: <IconTV />, newTab: true },
   { href: "/configuracoes",     label: "CONFIGURAÇÕES",      icon: <IconSettings /> },
