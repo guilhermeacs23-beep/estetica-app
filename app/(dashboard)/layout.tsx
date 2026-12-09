@@ -46,7 +46,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <ThemeToggle />
             <div className="text-right hidden sm:block">
               <p className="text-xs font-medium" style={{ color: "var(--text)" }}>{profile?.nome}</p>
-              <p className="text-xs capitalize" style={{ color: "var(--text-muted)" }}>{profile?.role}</p>
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {profile?.cargo === "Desenvolvedor" ? "Desenvolvedor"
+                  : ({ owner: "Dono", gerente: "Gerente", atendente: "Atendente", tecnico: "Técnico" } as Record<string, string>)[profile?.role] ?? profile?.role}
+              </p>
             </div>
             <div className="w-8 h-8 rounded-full flex items-center justify-center font-semibold text-sm text-white"
               style={{ background: "var(--primary)" }}>

@@ -2,9 +2,9 @@
 import { useState } from "react";
 
 const ROLES: Record<string,string> = { owner:"Dono", atendente:"Atendente", tecnico:"Tecnico" };
-const ROLE_COLOR: Record<string,string> = { owner:"var(--primary)", atendente:"#3b82f6", tecnico:"#f97316" };
+const ROLE_COLOR: Record<string,string> = { owner:"var(--primary)", atendente:"#3b82f6", tecnico:"#f97316", gerente:"#0ea5e9" };
 
-type Usuario = { id:string; nome:string; email:string; role:string; ativo:boolean; created_at:string; ultimo_acesso:string|null };
+type Usuario = { id:string; nome:string; email:string; role:string; cargo?:string|null; ativo:boolean; created_at:string; ultimo_acesso:string|null };
 
 export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[] }) {
   const [usuarios, setUsuarios] = useState(init);
@@ -128,6 +128,13 @@ export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[]
                 </td>
                 <td style={{ padding:"12px 16px", fontSize:13, color:"var(--text-muted)" }}>{u.email}</td>
                 <td style={{ padding:"12px 16px" }}>
+                  {u.cargo === "Desenvolvedor" ? (
+                    // Acesso tecnico da Valora: dono no banco (precisa para dar
+                    // suporte), mas nao aparece como segundo dono do negocio.
+                    <span style={{ fontSize:12, fontWeight:600, padding:"3px 10px", borderRadius:6, border:"1px solid #64748b", color:"#64748b", background:"#64748b15" }}>
+                      Desenvolvedor · Valora
+                    </span>
+                  ) : (
                   <select value={u.role} onChange={e => mudarRole(u, e.target.value)}
                     style={{ fontSize:12, fontWeight:600, padding:"3px 8px", borderRadius:6, border:"1px solid "+ROLE_COLOR[u.role], color:ROLE_COLOR[u.role], background:ROLE_COLOR[u.role]+"15", cursor:"pointer" }}>
                     <option value="owner">Dono</option>
@@ -135,6 +142,7 @@ export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[]
                     <option value="atendente">Atendente</option>
                     <option value="tecnico">Tecnico</option>
                   </select>
+                  )}
                 </td>
                 <td style={{ padding:"12px 16px", fontSize:12, color:"var(--text-muted)", whiteSpace:"nowrap" }}>
                   {u.ultimo_acesso
@@ -157,9 +165,11 @@ export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[]
                   </span>
                 </td>
                 <td style={{ padding:"12px 16px" }}>
+                  {u.cargo !== "Desenvolvedor" && (
                   <button className="btn btn-ghost btn-sm" style={{ fontSize:12 }} onClick={() => toggleAtivo(u)}>
                     {u.ativo ? "Desativar" : "Reativar"}
                   </button>
+                  )}
                 </td>
               </tr>
             ))}

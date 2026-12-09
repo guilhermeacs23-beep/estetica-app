@@ -12,7 +12,7 @@ export default async function UsuariosPage() {
 
   const { data: usuarios } = await supabaseAdmin
     .from("profiles")
-    .select("id, nome, email, role, ativo, created_at, ultimo_acesso")
+    .select("id, nome, email, role, cargo, ativo, created_at, ultimo_acesso")
     .eq("tenant_id", profile!.tenant_id)
     .order("nome");
 
