@@ -74,15 +74,18 @@ export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[]
           <div className="grid grid-cols-2 gap-4">
             <div className="field col-span-2">
               <label className="label">Nome *</label>
-              <input className="input" value={form.nome} onChange={e => set("nome", e.target.value)} placeholder="Nome do funcionario" />
+              <input className="input" name="novo-usuario-nome" autoComplete="off" value={form.nome} onChange={e => set("nome", e.target.value)} placeholder="Nome do funcionario" />
             </div>
             <div className="field">
               <label className="label">E-mail *</label>
-              <input className="input" type="email" value={form.email} onChange={e => set("email", e.target.value)} placeholder="email@exemplo.com" />
+              <input className="input" type="email" name="novo-usuario-email" autoComplete="off" value={form.email} onChange={e => set("email", e.target.value)} placeholder="email@exemplo.com" />
             </div>
             <div className="field">
               <label className="label">Senha *</label>
-              <input className="input" type="password" value={form.senha} onChange={e => set("senha", e.target.value)} placeholder="Minimo 6 caracteres" />
+              {/* autoComplete="new-password": sem isso o Chrome/Edge no Windows trata o
+                  formulario como login, tenta colar a senha salva do dono e pede o
+                  PIN do Windows. Em 09/12 o Alex travou ai ao cadastrar o Hugo. */}
+              <input className="input" type="password" name="novo-usuario-senha" autoComplete="new-password" value={form.senha} onChange={e => set("senha", e.target.value)} placeholder="Minimo 6 caracteres" />
             </div>
             <div className="field col-span-2">
               <label className="label">Perfil de Acesso</label>
