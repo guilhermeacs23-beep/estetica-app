@@ -90,6 +90,7 @@ export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[]
             <div className="field col-span-2">
               <label className="label">Perfil de Acesso</label>
               <select className="input" value={form.role} onChange={e => set("role", e.target.value)}>
+                <option value="gerente">Gerente - opera tudo, menos financeiro e relatórios</option>
                 <option value="atendente">Atendente - abre OS, cadastra clientes</option>
                 <option value="tecnico">Tecnico - executa OS, atualiza status, fotos</option>
                 <option value="owner">Dono - acesso total</option>
@@ -130,6 +131,7 @@ export default function UsuariosClient({ usuarios: init }: { usuarios: Usuario[]
                   <select value={u.role} onChange={e => mudarRole(u, e.target.value)}
                     style={{ fontSize:12, fontWeight:600, padding:"3px 8px", borderRadius:6, border:"1px solid "+ROLE_COLOR[u.role], color:ROLE_COLOR[u.role], background:ROLE_COLOR[u.role]+"15", cursor:"pointer" }}>
                     <option value="owner">Dono</option>
+                    <option value="gerente">Gerente</option>
                     <option value="atendente">Atendente</option>
                     <option value="tecnico">Tecnico</option>
                   </select>
