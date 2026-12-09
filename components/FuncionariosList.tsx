@@ -27,6 +27,8 @@ export default function FuncionariosList({ funcionarios: ini }: { funcionarios: 
       setLista(p => [...p, json]);
       setShowForm(false);
       setForm({ nome:"",profissao:"",comissao_pct:"",codigo_matricula:"",comissao_percentual:"" });
+    } else {
+      alert("Não foi possível salvar: " + (json.error ?? "erro desconhecido"));
     }
     setLoading(false);
   }

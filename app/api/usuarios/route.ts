@@ -30,17 +30,19 @@ export async function POST(req: NextRequest) {
   if (existing) return NextResponse.json({ error: "E-mail ja cadastrado no sistema" }, { status: 400 });
 
   const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-    email, password: senha, email_confirm: true,
+    email, password: senha, email_confirm: true, user_metadata: { nome },
   });
   if (authErr) return NextResponse.json({ error: authErr.message }, { status: 400 });
 
-  const { data: newProfile, error: profileErr } = await supabaseAdmin.from("profiles").insert({
+  // UPSERT: o gatilho on_auth_user_created ja cria um perfil generico para
+  // todo login novo; insert batia em "duplicate key" e o cadastro falhava.
+  const { data: newProfile, error: profileErr } = await supabaseAdmin.from("profiles").upsert({
     id: authData.user.id,
     tenant_id: ownerProfile.tenant_id,
     nome, email,
     role: role || "atendente",
     ativo: true,
-  }).select().single();
+  }, { onConflict: "id" }).select().single();
 
   if (profileErr) {
     await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
