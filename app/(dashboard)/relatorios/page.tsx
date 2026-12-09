@@ -1,3 +1,4 @@
+import { exigirDono } from "@/lib/acesso";
 import Link from "next/link";
 
 const RELATORIOS = [
@@ -7,7 +8,8 @@ const RELATORIOS = [
   { href: "/relatorios/caixa",              label: "Controle de Caixa",      desc: "Entradas e saídas financeiras",          icon: "💰" },
 ];
 
-export default function RelatoriosPage() {
+export default async function RelatoriosPage() {
+  await exigirDono();
   return (
     <div className="flex flex-col gap-6" style={{ maxWidth: 760 }}>
       <div>

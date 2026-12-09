@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import Image from "next/image";
+import { soDono } from "@/lib/acesso-client";
 
 type NavItem =
   | { href: string; label: string; icon: string; newTab?: boolean }
@@ -102,7 +103,18 @@ export default function SidebarClient({ profile, logoUrl, nomeLoja }: {
       </div>
 
       <nav className="flex-1 overflow-y-auto py-2 px-2 flex flex-col gap-0.5">
-        {NAV.map((item, i) => {
+        {NAV.filter((item, i, arr) => {
+          if (profile?.role === "owner") return true;
+          if ("href" in item) return !soDono(item.href);
+          if ("section" in item) {
+            // secao sem nenhum item visivel some junto
+            const resto = arr.slice(i + 1);
+            const fim = resto.findIndex((x) => "section" in x);
+            const itens = (fim < 0 ? resto : resto.slice(0, fim)).filter((x) => "href" in x) as { href: string }[];
+            return itens.some((x) => !soDono(x.href));
+          }
+          return true;
+        }).map((item, i) => {
           if ("section" in item) {
             if (collapsed) return <div key={i} style={{ height:1, background:"var(--border)", margin:"6px 4px" }} />;
             return (

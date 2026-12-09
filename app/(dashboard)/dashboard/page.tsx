@@ -1,3 +1,4 @@
+import { soDono } from "@/lib/acesso-client";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import Link from "next/link";
@@ -79,7 +80,8 @@ const MODULOS_EM_BREVE = [
 export default async function DashboardPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const { data: profile } = await supabaseAdmin.from("profiles").select("tenant_id, nome").eq("id", user!.id).single();
+  const { data: profile } = await supabaseAdmin.from("profiles").select("tenant_id, nome, role").eq("id", user!.id).single();
+  const dono = profile?.role === "owner";
   const kpis = await getKPIs(profile?.tenant_id);
   const { count: recapCount } = await supabaseAdmin
     .from("vw_clientes_recap").select("*", { count: "exact", head: true })
@@ -107,8 +109,10 @@ export default async function DashboardPage() {
         {[
           { label: "OS Hoje",         value: String(kpis.osHoje) },
           { label: "OS no Mês",       value: String(kpis.osMes) },
-          { label: "Faturamento/Mês", value: fmt(kpis.faturamentoMes) },
-          { label: "Ticket Médio",    value: fmt(kpis.ticketMedio) },
+          ...(dono ? [
+            { label: "Faturamento/Mês", value: fmt(kpis.faturamentoMes) },
+            { label: "Ticket Médio",    value: fmt(kpis.ticketMedio) },
+          ] : []),
         ].map(k => (
           <div key={k.label} className="kpi-card">
             <span className="kpi-label">{k.label}</span>
@@ -172,7 +176,7 @@ export default async function DashboardPage() {
 
       {/* Módulos ativos — cards vermelhos */}
       <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-        {MODULOS_ATIVOS.map(m => (
+        {MODULOS_ATIVOS.filter(m => dono || !soDono(m.href)).map(m => (
           <Link key={m.href} href={m.href} target={m.newTab ? "_blank" : undefined} className="modulo-card modulo-ativo">
             <div className="modulo-icon">{m.icon}</div>
             <span className="modulo-label">{m.label}</span>

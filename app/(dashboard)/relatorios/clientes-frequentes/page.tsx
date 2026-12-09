@@ -1,7 +1,9 @@
+import { exigirDono } from "@/lib/acesso";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export default async function ClientesFreqPage() {
+  await exigirDono();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabaseAdmin.from("profiles").select("tenant_id").eq("id", user!.id).single();

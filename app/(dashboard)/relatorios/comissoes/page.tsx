@@ -1,8 +1,10 @@
+import { exigirDono } from "@/lib/acesso";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import Link from "next/link";
 
 export default async function ComissoesPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+  await exigirDono();
   const params = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
