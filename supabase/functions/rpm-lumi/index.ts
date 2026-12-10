@@ -134,6 +134,39 @@ const ACOES = [
     parameters: { type: "object", properties: { produto_id: { type: "string" }, quantidade: { type: "number" }, ...CONF },
       required: ["produto_id", "quantidade", "confirmado"] } } },
 ];
+// Criar login: SÓ o dono. A senha passa pelo modelo, então depois de criar
+// ela é apagada (trocada por ••••••) de todo o histórico salvo da conversa.
+const CRIAR_USUARIO = { type: "function", function: { name: "criar_usuario",
+  description: "Cria o login de uma pessoa da equipe (acesso ao sistema). Papel: dono (vê tudo, inclusive financeiro), gerente, atendente ou tecnico. Se não disserem a senha, use 123456 e avise para trocar.",
+  parameters: { type: "object", properties: { nome: { type: "string" }, email: { type: "string" },
+    senha: { type: "string", description: "mínimo 6 caracteres" },
+    papel: { type: "string", enum: ["dono", "gerente", "atendente", "tecnico"] }, ...CONF },
+    required: ["nome", "email", "papel", "confirmado"] } } };
+const PAPEL_ROLE: Record<string, string> = { dono: "owner", gerente: "gerente", atendente: "atendente", tecnico: "tecnico" };
+const CARGO: Record<string, string> = { owner: "Dono", gerente: "Gerente", atendente: "Atendente", tecnico: "Técnico" };
+
+async function criarUsuario(tenant: string, a: Record<string, any>) {
+  if (a.confirmado !== true) return naoConfirmado;
+  const nome = limpo(a.nome, 100);
+  const email = limpo(a.email, 120).toLowerCase();
+  const senha = String(a.senha ?? "").trim() || "123456";
+  const role = PAPEL_ROLE[String(a.papel ?? "").toLowerCase()];
+  if (nome.length < 2) return { ok: false, erro: "nome obrigatório" };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, erro: "e-mail inválido" };
+  if (senha.length < 6) return { ok: false, erro: "a senha precisa de pelo menos 6 caracteres" };
+  if (!role) return { ok: false, erro: "papel inválido (dono, gerente, atendente ou técnico)" };
+  const { data: ja } = await db.from("profiles").select("id").eq("email", email).maybeSingle();
+  if (ja) return { ok: false, erro: "esse e-mail já tem login no sistema" };
+  const { data: au, error: e1 } = await db.auth.admin.createUser({ email, password: senha, email_confirm: true, user_metadata: { nome } });
+  if (e1 || !au?.user) return { ok: false, erro: e1?.message ?? "não consegui criar o login" };
+  // upsert: o gatilho on_auth_user_created já cria um perfil genérico
+  const { error: e2 } = await db.from("profiles").upsert({ id: au.user.id, tenant_id: tenant, nome, email, role, cargo: CARGO[role], ativo: true }, { onConflict: "id" });
+  if (e2) { await db.auth.admin.deleteUser(au.user.id); return { ok: false, erro: e2.message }; }
+  return { ok: true, nome, email, papel: CARGO[role], senha_padrao: senha === "123456",
+    entrar: "https://estetica-app-theta.vercel.app — e-mail e senha",
+    _senha: senha };
+}
+
 // O que a equipe (gerente, atendente, técnico) pode usar: nada de faturamento.
 const LEITURA_EQUIPE = ["os_em_andamento", "orcamentos_abertos", "whatsapp_sem_resposta"];
 
@@ -413,10 +446,19 @@ Tela inicial = os quadrados vermelhos. No computador também há o menu à esque
 - Agenda do dia/semana: Início → AGENDA. Painel da TV da loja: Início → PAINEL TV.
 - WhatsApp da loja: Início → WHATSAPP (conversas e envio).
 - Equipe e comissão: Início → FUNCIONÁRIOS → "+ Novo Funcionário".
-- Só o dono: FINANCEIRO, RELATÓRIOS, CONFIGURAÇÕES e USUÁRIOS (ACESSOS, onde se cria login).
+- Só o dono: FINANCEIRO, RELATÓRIOS, CONFIGURAÇÕES e USUÁRIOS (ACESSOS) → "+ Novo Usuario",
+  onde se cria login (nome, e-mail, senha e papel).
 Ensine em passos curtos e numerados, com o nome exato do botão entre aspas. Se a
 pessoa preferir, ofereça fazer por ela (você consegue cadastrar cliente, carro, OS e
 estoque). Não invente tela, botão ou campo que não está neste guia.
+
+=== O QUE VOCÊ CONSEGUE FAZER ===
+Só peça dados para algo que você tem ferramenta para fazer. Se não tem, diga logo no
+começo e ensine o caminho — nunca colete os dados para depois dizer que não dá.
+Criar login (usuário): só o DONO pode pedir. Se quem fala não é o dono, diga que quem
+cria acesso é o Alex e não peça dado nenhum. Para o dono: precisa de nome, e-mail e
+papel (dono, gerente, atendente ou técnico); senha é opcional (padrão 123456, e a
+pessoa troca depois). "Permissão total" = dono. Nunca repita a senha na resposta.
 
 === QUANDO PEDIREM PARA VOCÊ CADASTRAR ===
 1. Procure antes (buscar_cliente, buscar_servico, buscar_produto). Nunca cadastre em
@@ -496,7 +538,7 @@ Deno.serve(async (req) => {
   if (!perfil?.tenant_id || !["owner", "gerente", "atendente", "tecnico"].includes(perfil.role)) return json({ erro: "sem_acesso" }, 403);
   const dono = perfil.role === "owner";
   // Equipe usa a Lumi para aprender e cadastrar; números do negócio são só do dono.
-  const ferramentas = dono ? [...FERRAMENTAS, ...ACOES]
+  const ferramentas = dono ? [...FERRAMENTAS, ...ACOES, CRIAR_USUARIO]
     : [...FERRAMENTAS.filter((f: any) => LEITURA_EQUIPE.includes(f.function.name)), ...ACOES];
   const nomesPermitidos = new Set(ferramentas.map((f: any) => f.function.name));
   const PAPEL: Record<string, string> = { owner: "dono", gerente: "gerente", atendente: "atendente", tecnico: "técnico" };
@@ -539,6 +581,7 @@ Deno.serve(async (req) => {
   // Até 4 rodadas de ferramenta e uma volta final sem ferramenta
   // (lição da Lumi da Jessica: sem ela o modelo às vezes termina querendo chamar mais uma).
   const chamadas: string[] = [];
+  const senhasParaApagar: string[] = [];
   let resposta: any = null, erroIA: string | null = null, aindaQuer = false;
   for (let volta = 0; volta < 6; volta++) {
     const r = await askAI(chave, mensagens, ferramentas);
@@ -553,9 +596,11 @@ Deno.serve(async (req) => {
       try { args = JSON.parse(t.function?.arguments ?? "{}"); } catch { /* vazio */ }
       chamadas.push(t.function?.name);
       const nomeF = String(t.function?.name ?? "");
-      const saida = !nomesPermitidos.has(nomeF) ? { erro: "sem permissão para isso" }
+      let saida: any = !nomesPermitidos.has(nomeF) ? { erro: "sem permissão para isso" }
+        : nomeF === "criar_usuario" ? await criarUsuario(tenant, args)
         : ACOES.some((x: any) => x.function.name === nomeF) ? await executarAcao(tenant, u.user.id, nomeF, args)
         : await executar(tenant, nomeF, args);
+      if (saida?._senha) { senhasParaApagar.push(saida._senha); delete saida._senha; }
       mensagens.push({ role: "tool", tool_call_id: t.id, name: t.function?.name,
         content: JSON.stringify(saida).slice(0, 6000) });
     }
@@ -568,10 +613,17 @@ Deno.serve(async (req) => {
   const final = (resposta?.content ?? "").trim()
     || "Não consegui puxar esse número agora. Tenta de novo em instantes?";
 
+  // Senha de login criado não fica guardada em lugar nenhum da conversa.
+  const tirarSenha = (t: string) => senhasParaApagar.reduce((x, s) => x.split(s).join("••••••"), t);
   await db.from("lumi_conversas").insert([
-    { tenant_id: tenant, user_id: u.user.id, role: "user", conteudo: pergunta },
-    { tenant_id: tenant, user_id: u.user.id, role: "assistant", conteudo: final },
+    { tenant_id: tenant, user_id: u.user.id, role: "user", conteudo: tirarSenha(pergunta) },
+    { tenant_id: tenant, user_id: u.user.id, role: "assistant", conteudo: tirarSenha(final) },
   ]);
+  for (const s of senhasParaApagar) {
+    const { data: velhas } = await db.from("lumi_conversas").select("id, conteudo")
+      .eq("user_id", u.user.id).ilike("conteudo", `%${s}%`).limit(50);
+    for (const v of velhas ?? []) await db.from("lumi_conversas").update({ conteudo: tirarSenha(v.conteudo) }).eq("id", v.id);
+  }
 
   return json({ resposta: final, ferramentas: chamadas, erro_ia: erroIA });
 });
