@@ -1,8 +1,7 @@
 "use client";
 /**
- * Balão da Lumi — assistente de negócios do dono.
- * Só é montado para role "owner" (layout). A Edge Function rpm-lumi confere de
- * novo pelo login: esconder o balão não é a trava, é só a vitrine.
+ * Balão da Lumi — para toda a equipe (desde 10/12/2026). Os números do negócio
+ * continuam só do dono: quem trava é a Edge Function rpm-lumi, pelo login.
  */
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -12,20 +11,34 @@ type Msg = { role: "user" | "assistant"; conteudo: string };
 // Cor da Valora: o balão se destaca do vermelho da loja de propósito.
 const AZUL = "linear-gradient(135deg,#2ea8ff 0%,#0d6fc0 65%,#0a4f8f 100%)";
 
-// Perguntas prontas: ensinam o Alex a usar a Lumi já no primeiro clique.
-const SUGESTOES = [
-  "Qual foi minha conversão do WhatsApp esta semana?",
+// Perguntas prontas. O dono vê números; a equipe vê "como faço" e cadastros.
+const SUG_DONO = [
   "Como está o faturamento do mês?",
   "Quem me chamou no WhatsApp e está sem resposta?",
   "Quais OS estão em andamento?",
-  "Qual serviço mais vendi este mês?",
-  "Quantas mensagens recebi por dia esta semana?",
+  "Abre uma OS de lavagem para o cliente…",
+  "Como dou entrada de material no estoque?",
+  "Qual foi minha conversão do WhatsApp esta semana?",
 ];
-const ATALHOS: Array<[string, string]> = [
-  ["Conversão da semana", SUGESTOES[0]],
-  ["Faturamento do mês", SUGESTOES[1]],
-  ["Sem resposta no WhatsApp", SUGESTOES[2]],
-  ["OS em andamento", SUGESTOES[3]],
+const SUG_EQUIPE = [
+  "Como abro uma ordem de serviço?",
+  "Abre uma OS de lavagem para o cliente…",
+  "Cadastra um carro para um cliente",
+  "Dá entrada de 5 litros de shampoo no estoque",
+  "Quais OS estão em andamento?",
+  "Como cadastro um cliente novo?",
+];
+const ATA_DONO: Array<[string, string]> = [
+  ["Faturamento do mês", SUG_DONO[0]],
+  ["Sem resposta no WhatsApp", SUG_DONO[1]],
+  ["OS em andamento", SUG_DONO[2]],
+  ["Como usar o sistema", "Me ensina o passo a passo do sistema: abrir OS, cadastrar cliente, carro e estoque."],
+];
+const ATA_EQUIPE: Array<[string, string]> = [
+  ["Como abrir OS", SUG_EQUIPE[0]],
+  ["OS em andamento", SUG_EQUIPE[4]],
+  ["Estoque", "Como dou entrada e baixa no estoque?"],
+  ["Cadastrar carro", SUG_EQUIPE[2]],
 ];
 
 /** Negrito (**x**) e listas ("- "), sem HTML vindo do modelo. */
@@ -62,7 +75,9 @@ function IconeLumi({ size }: { size: number }) {
   );
 }
 
-export default function LumiBalao({ nome }: { nome?: string | null }) {
+export default function LumiBalao({ nome, dono = false }: { nome?: string | null; dono?: boolean }) {
+  const SUGESTOES = dono ? SUG_DONO : SUG_EQUIPE;
+  const ATALHOS = dono ? ATA_DONO : ATA_EQUIPE;
   const supabase = useRef(createClient()).current;
   const [aberto, setAberto] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -128,7 +143,7 @@ export default function LumiBalao({ nome }: { nome?: string | null }) {
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>Lumi</div>
-              <div style={{ fontSize: 11, opacity: .85 }}>Sua assistente de negócios · busca no sistema antes de responder</div>
+              <div style={{ fontSize: 11, opacity: .85 }}>{dono ? "Negócio, guia do sistema e cadastros" : "Te ensino o sistema e faço cadastros"}</div>
             </div>
             {msgs.length > 0 && (
               <button onClick={limpar} title="Começar conversa nova"
@@ -143,8 +158,9 @@ export default function LumiBalao({ nome }: { nome?: string | null }) {
             {msgs.length === 0 && !pensando && (
               <div style={{ color: "var(--text-muted)", fontSize: 13, lineHeight: 1.5 }}>
                 <p style={{ margin: "0 0 10px", color: "var(--text)" }}>
-                  Oi{primeiroNome ? `, ${primeiroNome}` : ""}! Sou a Lumi. Pergunta o que quiser sobre a loja —
-                  faturamento, OS, serviços, clientes, WhatsApp. Eu busco no sistema antes de responder.
+                  Oi{primeiroNome ? `, ${primeiroNome}` : ""}! Sou a Lumi. {dono
+                    ? "Pergunta o que quiser sobre a loja — faturamento, OS, clientes, WhatsApp. Também te ensino o caminho das telas e cadastro cliente, carro, OS e estoque pra você."
+                    : "Te ensino a usar o sistema passo a passo — e, se preferir, eu mesma cadastro cliente, carro, OS ou material no estoque. Sempre te mostro o resumo antes de gravar."}
                 </p>
                 <p style={{ margin: "0 0 10px", fontSize: 12 }}>Toque numa pergunta para começar, ou escreva a sua:</p>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

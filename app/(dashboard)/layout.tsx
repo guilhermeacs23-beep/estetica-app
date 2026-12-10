@@ -59,7 +59,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </header>
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
         {/* Lumi: só o dono vê (a função confere de novo pelo login) */}
-        {profile?.role === "owner" && <LumiBalao nome={profile?.nome} />}
+        {profile?.role && <LumiBalao nome={profile?.nome} dono={profile.role === "owner"} />}
       </div>
     </div>
   );
