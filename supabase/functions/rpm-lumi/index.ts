@@ -1,5 +1,6 @@
 // Lumi do Studio RPM — assistente dentro do painel: números (só dono), guia do
-// sistema e cadastros (cliente, carro, OS, estoque) para toda a equipe. v4 10/12/2026.
+// sistema e cadastros (cliente, carro, OS, estoque) para toda a equipe.
+// v4 10/12/2026 cadastros · v5 login pelo dono · v6 servidor confirma e grava.
 //
 // Mesmo desenho da Lumi da Jessica (jc-lumi-dona): ferramentas prontas para o
 // que se pergunta todo dia + uma consulta livre para o resto, e a regra de ouro
@@ -95,10 +96,13 @@ const FERRAMENTAS = [
 
 // ------------------------------------------------------------------ ações (v4, 10/12/2026)
 // A Lumi passa a CADASTRAR, como a da Jessica agenda: cliente, veículo, OS e
-// estoque. Regra de ouro das ações: só grava com confirmado=true, que o modelo
-// só manda depois que a pessoa disse "sim" ao resumo. Tudo é validado aqui
+// estoque. Regra de ouro das ações: o modelo prepara, a pessoa diz "sim", o
+// servidor grava (uma vez). Tudo é validado aqui
 // contra a empresa do login -- id vindo do modelo nunca é aceito às cegas.
-const CONF = { confirmado: { type: "boolean", description: "true SOMENTE depois que a pessoa confirmou o resumo nesta conversa" } };
+// Desde a v6 o modelo NÃO grava: as ferramentas de escrita só PREPARAM. Quem grava
+// é o servidor, uma vez, quando a próxima mensagem da pessoa for um "sim".
+// (Na v4 o modelo mandou confirmado=true sem perguntar e repetiu a entrada de estoque.)
+const CONF = {};
 const ACOES = [
   { type: "function", function: { name: "buscar_cliente",
     description: "Procura clientes por nome, telefone ou placa. Traz id, nome, telefone e os veículos (id, placa, modelo). Use antes de abrir OS ou cadastrar carro.",
@@ -110,43 +114,42 @@ const ACOES = [
     description: "Lista produtos/insumos do estoque (id, nome, unidade, estoque atual, mínimo). Termo opcional.",
     parameters: { type: "object", properties: { termo: { type: "string" } } } } },
   { type: "function", function: { name: "cadastrar_cliente",
-    description: "Cadastra cliente novo. Só depois de buscar_cliente e ver que não existe.",
+    description: "Prepara o cadastro de um cliente novo. Só depois de buscar_cliente e ver que não existe.",
     parameters: { type: "object", properties: { nome: { type: "string" }, telefone: { type: "string" }, cidade: { type: "string" }, ...CONF },
-      required: ["nome", "confirmado"] } } },
+      required: ["nome"]  } } },
   { type: "function", function: { name: "cadastrar_veiculo",
-    description: "Cadastra um veículo para um cliente que já existe (cliente_id vindo de buscar_cliente).",
+    description: "Prepara o cadastro de um veículo. cliente_id vem de buscar_cliente, ou \"NOVO\" para o cliente preparado nesta mesma resposta.",
     parameters: { type: "object", properties: { cliente_id: { type: "string" }, placa: { type: "string" }, marca: { type: "string" },
       modelo: { type: "string" }, cor: { type: "string" }, ano: { type: "number" }, ...CONF },
-      required: ["cliente_id", "placa", "modelo", "confirmado"] } } },
+      required: ["cliente_id", "placa", "modelo"]  } } },
   { type: "function", function: { name: "abrir_os",
-    description: "Abre uma Ordem de Serviço (status Aguardando) para cliente e veículo existentes, com um ou mais serviços (ids de buscar_servico). Preço = preço base de cada serviço.",
+    description: "Prepara a abertura de uma Ordem de Serviço (status Aguardando) com um ou mais serviços (ids de buscar_servico; preço = preço base). cliente_id/veiculo_id vêm de buscar_cliente, ou \"NOVO\" para o que foi preparado nesta mesma resposta.",
     parameters: { type: "object", properties: { cliente_id: { type: "string" }, veiculo_id: { type: "string" },
       servico_ids: { type: "array", items: { type: "string" } }, data_entrada: { type: "string", description: "AAAA-MM-DD, padrão hoje" },
       hora_entrada: { type: "string", description: "HH:MM, opcional" }, observacoes: { type: "string" }, ...CONF },
-      required: ["cliente_id", "veiculo_id", "servico_ids", "confirmado"] } } },
+      required: ["cliente_id", "veiculo_id", "servico_ids"]  } } },
   { type: "function", function: { name: "cadastrar_produto",
-    description: "Cadastra produto/insumo novo no estoque.",
+    description: "Prepara o cadastro de um produto/insumo novo no estoque.",
     parameters: { type: "object", properties: { nome: { type: "string" }, unidade: { type: "string", description: "un, L, ml, kg, g, cx..." },
       estoque_atual: { type: "number" }, estoque_minimo: { type: "number" }, custo_unitario: { type: "number" },
-      fornecedor: { type: "string" }, ...CONF }, required: ["nome", "unidade", "confirmado"] } } },
+      fornecedor: { type: "string" }, ...CONF }, required: ["nome", "unidade"]  } } },
   { type: "function", function: { name: "movimentar_estoque",
-    description: "Dá ENTRADA (quantidade positiva) ou BAIXA (quantidade negativa) num produto existente (produto_id de buscar_produto).",
+    description: "Prepara ENTRADA (quantidade positiva) ou BAIXA (quantidade negativa) num produto existente (produto_id de buscar_produto).",
     parameters: { type: "object", properties: { produto_id: { type: "string" }, quantidade: { type: "number" }, ...CONF },
-      required: ["produto_id", "quantidade", "confirmado"] } } },
+      required: ["produto_id", "quantidade"]  } } },
 ];
 // Criar login: SÓ o dono. A senha passa pelo modelo, então depois de criar
 // ela é apagada (trocada por ••••••) de todo o histórico salvo da conversa.
 const CRIAR_USUARIO = { type: "function", function: { name: "criar_usuario",
-  description: "Cria o login de uma pessoa da equipe (acesso ao sistema). Papel: dono (vê tudo, inclusive financeiro), gerente, atendente ou tecnico. Se não disserem a senha, use 123456 e avise para trocar.",
+  description: "Prepara o login de uma pessoa da equipe (acesso ao sistema). Papel: dono (vê tudo, inclusive financeiro), gerente, atendente ou tecnico. Se não disserem a senha, use 123456 e avise para trocar.",
   parameters: { type: "object", properties: { nome: { type: "string" }, email: { type: "string" },
     senha: { type: "string", description: "mínimo 6 caracteres" },
     papel: { type: "string", enum: ["dono", "gerente", "atendente", "tecnico"] }, ...CONF },
-    required: ["nome", "email", "papel", "confirmado"] } } };
+    required: ["nome", "email", "papel"]  } } };
 const PAPEL_ROLE: Record<string, string> = { dono: "owner", gerente: "gerente", atendente: "atendente", tecnico: "tecnico" };
 const CARGO: Record<string, string> = { owner: "Dono", gerente: "Gerente", atendente: "Atendente", tecnico: "Técnico" };
 
 async function criarUsuario(tenant: string, a: Record<string, any>) {
-  if (a.confirmado !== true) return naoConfirmado;
   const nome = limpo(a.nome, 100);
   const email = limpo(a.email, 120).toLowerCase();
   const senha = String(a.senha ?? "").trim() || "123456";
@@ -167,12 +170,63 @@ async function criarUsuario(tenant: string, a: Record<string, any>) {
     _senha: senha };
 }
 
+const ESCRITA = new Set(["cadastrar_cliente", "cadastrar_veiculo", "abrir_os", "cadastrar_produto", "movimentar_estoque", "criar_usuario"]);
+// "sim", "pode", "ok, grava"... curto e sem "não".
+function ehSim(t: string): boolean {
+  const x = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (x.length > 60 || /\bn(ao|em)\b|\bespera|\bcancel|\bmuda|\btroca|\bcorrig/.test(x)) return false;
+  return /^(sim+|s|ss|pode|ok|okay|confirm\w*|isso|manda|grava\w*|claro|beleza|blz|positivo|fechado|certo|correto|perfeito|bora|vai|faz|fa[cz]a|yes)\b/.test(x);
+}
+
+// Executa, em ordem, o que a pessoa confirmou. "NOVO" liga ao cliente/veículo criado antes.
+async function executarPendentes(tenant: string, userId: string, acoes: Array<{ nome: string; args: any }>) {
+  const feitos: unknown[] = []; let cli = "", vei = "";
+  const senhas: string[] = [];
+  for (const [i, p] of acoes.entries()) {
+    const a = { ...p.args };
+    if (a.cliente_id === "NOVO") a.cliente_id = cli;
+    if (a.veiculo_id === "NOVO") a.veiculo_id = vei;
+    const r: any = p.nome === "criar_usuario" ? await criarUsuario(tenant, a) : await executarAcao(tenant, userId, p.nome, a);
+    if (r?._senha) { senhas.push(r._senha); delete r._senha; }
+    feitos.push({ passo: i + 1, acao: p.nome, resultado: r });
+    if (p.nome === "cadastrar_cliente" && r?.ok) cli = r.cliente?.id ?? "";
+    if (p.nome === "cadastrar_veiculo" && r?.ok) vei = r.veiculo?.id ?? "";
+    if (!r?.ok) { if (i + 1 < acoes.length) feitos.push({ aviso: `parei aqui: os ${acoes.length - i - 1} passo(s) seguintes NÃO foram feitos` }); break; }
+  }
+  return { feitos, senhas };
+}
+
+// Resposta da gravação montada AQUI, do resultado real — o modelo errou o número
+// da OS no teste (gravou nº 2, escreveu nº 3). Número gravado não passa por IA.
+const brl = (v: unknown) => Number(v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const NOME_ACAO: Record<string, string> = { cadastrar_cliente: "cadastrar o cliente", cadastrar_veiculo: "cadastrar o carro",
+  abrir_os: "abrir a OS", cadastrar_produto: "cadastrar o produto", movimentar_estoque: "lançar no estoque", criar_usuario: "criar o login" };
+function textoGravacao(feitos: any[]): string {
+  const l: string[] = [];
+  for (const f of feitos) {
+    if (f.aviso) { l.push(`⚠️ Parei aí: o que vinha depois **não** foi feito.`); continue; }
+    const r = f.resultado ?? {};
+    if (!r.ok) { l.push(`❌ Não consegui ${NOME_ACAO[f.acao] ?? f.acao}: ${r.erro ?? "erro desconhecido"}.`); continue; }
+    switch (f.acao) {
+      case "cadastrar_cliente": l.push(`✅ Cliente **${r.cliente?.nome}** cadastrado.`); break;
+      case "cadastrar_veiculo": l.push(`✅ Carro **${[r.veiculo?.marca, r.veiculo?.modelo].filter(Boolean).join(" ")} ${r.veiculo?.placa}** cadastrado para ${r.cliente}.`); break;
+      case "abrir_os": l.push(`✅ **OS nº ${r.os_numero}** aberta — ${r.cliente}, ${r.veiculo}: ${(r.servicos ?? []).join(", ")} (${brl(r.valor_total)}).`,
+        `Está em **Ordens de Serviço**, como "Aguardando". Desconto, pagamento, checklist e fotos você completa dentro da OS.`); break;
+      case "cadastrar_produto": l.push(`✅ Produto **${r.produto?.nome}** cadastrado no estoque (${r.produto?.estoque_atual} ${r.produto?.unidade}, mínimo ${r.produto?.estoque_minimo}).`); break;
+      case "movimentar_estoque": { const q = Math.round((r.depois - r.antes) * 1000) / 1000;
+        l.push(`✅ ${q > 0 ? "Entrada" : "Baixa"} de ${Math.abs(q)} ${r.unidade} em **${r.produto}** — estoque foi de ${r.antes} para **${r.depois} ${r.unidade}**.`); break; }
+      case "criar_usuario": l.push(`✅ Login de **${r.nome}** (${r.email}) criado como **${r.papel}**.`,
+        r.senha_padrao ? "Senha inicial: 123456 — peça para trocar no primeiro acesso." : "Senha: a que você informou.",
+        `Entrar em: ${r.entrar}`); break;
+    }
+  }
+  return l.join("\n");
+}
+
 // O que a equipe (gerente, atendente, técnico) pode usar: nada de faturamento.
 const LEITURA_EQUIPE = ["os_em_andamento", "orcamentos_abertos", "whatsapp_sem_resposta"];
 
 const limpo = (v: unknown, n = 120) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
-const naoConfirmado = { ok: false, motivo: "nao_confirmado",
-  instrucao: "Mostre o resumo do que vai ser gravado e pergunte se pode. Só chame de novo com confirmado=true depois do sim." };
 
 async function executarAcao(tenant: string, userId: string, nome: string, a: Record<string, any>): Promise<unknown> {
   switch (nome) {
@@ -209,7 +263,6 @@ async function executarAcao(tenant: string, userId: string, nome: string, a: Rec
       const { data } = await q; return { produtos: data ?? [] };
     }
     case "cadastrar_cliente": {
-      if (a.confirmado !== true) return naoConfirmado;
       const nomeC = limpo(a.nome, 100); if (nomeC.length < 2) return { ok: false, erro: "nome obrigatório" };
       const tel = limpo(a.telefone, 30) || null;
       const { data, error } = await db.from("clientes").insert({ tenant_id: tenant, nome: nomeC, telefone: tel, whatsapp: tel, cidade: limpo(a.cidade, 60) || null })
@@ -217,7 +270,6 @@ async function executarAcao(tenant: string, userId: string, nome: string, a: Rec
       return error ? { ok: false, erro: error.message } : { ok: true, cliente: data };
     }
     case "cadastrar_veiculo": {
-      if (a.confirmado !== true) return naoConfirmado;
       const { data: c } = await db.from("clientes").select("id, nome").eq("tenant_id", tenant).eq("id", limpo(a.cliente_id, 40)).maybeSingle();
       if (!c) return { ok: false, erro: "cliente não encontrado nesta loja" };
       const placa = limpo(a.placa, 10).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -233,7 +285,6 @@ async function executarAcao(tenant: string, userId: string, nome: string, a: Rec
       return error ? { ok: false, erro: error.message } : { ok: true, cliente: c.nome, veiculo: data };
     }
     case "abrir_os": {
-      if (a.confirmado !== true) return naoConfirmado;
       const { data: c } = await db.from("clientes").select("id, nome").eq("tenant_id", tenant).eq("id", limpo(a.cliente_id, 40)).maybeSingle();
       if (!c) return { ok: false, erro: "cliente não encontrado nesta loja" };
       const { data: v } = await db.from("veiculos").select("id, placa, modelo").eq("tenant_id", tenant).eq("cliente_id", c.id).eq("id", limpo(a.veiculo_id, 40)).maybeSingle();
@@ -258,7 +309,6 @@ async function executarAcao(tenant: string, userId: string, nome: string, a: Rec
         onde_ver: `Ordens de Serviço → OS nº ${os.numero}` };
     }
     case "cadastrar_produto": {
-      if (a.confirmado !== true) return naoConfirmado;
       const nomeP = limpo(a.nome, 100); if (nomeP.length < 2) return { ok: false, erro: "nome obrigatório" };
       const { data: ja } = await db.from("produtos").select("id, nome").eq("tenant_id", tenant).eq("ativo", true).ilike("nome", nomeP).maybeSingle();
       if (ja) return { ok: false, erro: "já existe produto com esse nome", produto: ja };
@@ -269,7 +319,6 @@ async function executarAcao(tenant: string, userId: string, nome: string, a: Rec
       return error ? { ok: false, erro: error.message } : { ok: true, produto: data };
     }
     case "movimentar_estoque": {
-      if (a.confirmado !== true) return naoConfirmado;
       const qtd = Number(a.quantidade);
       if (!Number.isFinite(qtd) || qtd === 0 || Math.abs(qtd) > 100000) return { ok: false, erro: "quantidade inválida" };
       const { data: p } = await db.from("produtos").select("id, nome, unidade, estoque_atual").eq("tenant_id", tenant).eq("id", limpo(a.produto_id, 40)).maybeSingle();
@@ -465,13 +514,16 @@ pessoa troca depois). "Permissão total" = dono. Nunca repita a senha na respost
    duplicidade; se achar mais de um parecido, pergunte qual.
 2. Faltou dado obrigatório? Pergunte TUDO o que falta numa mensagem só
    (OS: cliente, carro e serviço; carro: placa e modelo; produto: nome e unidade).
-3. Mostre o resumo em 2-4 linhas e pergunte "Posso gravar?". Só chame a ação com
-   confirmado=true depois do sim. "Sim", "pode", "ok", "confirma" valem como sim.
-   Os ids não ficam salvos entre mensagens: quando vier o "sim", busque de novo
-   (buscar_cliente / buscar_servico / buscar_produto) e então grave.
-4. Só diga que gravou se a ferramenta voltar ok=true. Diga o que foi gravado e onde ver
+3. As ferramentas de cadastro só PREPARAM — nada é gravado na hora. Prepare TODOS os
+   passos do pedido na mesma resposta (ex.: cliente novo + carro + OS, usando
+   cliente_id/veiculo_id = "NOVO" para ligar ao que acabou de preparar). Depois mostre
+   UM resumo com tudo, em 2-5 linhas, e termine com "Posso gravar?".
+   O sistema grava sozinho quando a pessoa responder "sim". NUNCA diga que gravou,
+   registrou ou abriu algo na mesma resposta em que preparou.
+4. Quando receber o resultado da gravação, só diga que gravou o que voltou ok=true. Diga o que foi gravado e onde ver
    (ex.: "OS nº 12 aberta — está em Ordens de Serviço"). Se voltar erro, diga o erro
-   em palavras simples e o que fazer.
+   em palavras simples e o que fazer. Se a pessoa mudar algo em vez de dizer sim,
+   prepare de novo com a correção e pergunte outra vez.
 5. A OS nasce como "Aguardando" com o preço base de cada serviço. Desconto, forma de
    pagamento, checklist e fotos a pessoa completa na própria OS — diga isso.
 
@@ -557,6 +609,7 @@ Deno.serve(async (req) => {
   }
   if (corpo?.acao === "limpar") {
     await db.from("lumi_conversas").delete().eq("user_id", u.user.id);
+    await db.from("lumi_pendentes").delete().eq("user_id", u.user.id);
     return json({ ok: true });
   }
 
@@ -572,18 +625,38 @@ Deno.serve(async (req) => {
   const { data: hist } = await db.from("lumi_conversas").select("role, conteudo")
     .eq("user_id", u.user.id).order("criado_em", { ascending: false }).limit(MAX_HIST);
 
+  // Havia algo preparado esperando o "sim"?
+  const { data: pend } = await db.from("lumi_pendentes").select("acoes, criado_em").eq("user_id", u.user.id).maybeSingle();
+  if (pend) await db.from("lumi_pendentes").delete().eq("user_id", u.user.id);
+  const pendValido = pend && Date.now() - new Date(pend.criado_em).getTime() < 30 * 60 * 1000;
+  let resultadoGravacao: unknown = null;
+  const senhasParaApagar: string[] = [];
+  if (pendValido && ehSim(pergunta)) {
+    const r = await executarPendentes(tenant, u.user.id, pend.acoes as any);
+    resultadoGravacao = r.feitos; senhasParaApagar.push(...r.senhas);
+  }
+
   const mensagens: any[] = [
     { role: "system", content: PROMPT.replace("{{HOJE}}", hoje).replace("{{QUEM}}", quem) },
     ...((hist ?? []).reverse().map((m: any) => ({ role: m.role, content: String(m.conteudo).slice(0, 800) }))),
     { role: "user", content: pergunta },
   ];
 
-  // Até 4 rodadas de ferramenta e uma volta final sem ferramenta
+  // Até 6 rodadas de ferramenta e uma volta final sem ferramenta
   // (lição da Lumi da Jessica: sem ela o modelo às vezes termina querendo chamar mais uma).
   const chamadas: string[] = [];
-  const senhasParaApagar: string[] = [];
+  const preparadas: Array<{ nome: string; args: any }> = [];
   let resposta: any = null, erroIA: string | null = null, aindaQuer = false;
-  for (let volta = 0; volta < 6; volta++) {
+  if (resultadoGravacao) {
+    // A pessoa disse sim: o servidor já gravou e responde sozinho, sem IA.
+    chamadas.push("gravou_pendentes");
+    resposta = { content: textoGravacao(resultadoGravacao as any[]) };
+  } else if (ehSim(pergunta)) {
+    // "sim" sem nada preparado (ex.: um segundo "sim"): não é pedido novo.
+    mensagens.push({ role: "system", content: "Não há nada preparado aguardando confirmação: o que foi pedido antes JÁ foi gravado (ou não foi preparado). " +
+      "Não prepare de novo o mesmo cadastro. Se você tinha só oferecido fazer algo, prepare agora e pergunte 'Posso gravar?'; senão, pergunte em que mais pode ajudar." });
+  }
+  for (let volta = 0; volta < (resultadoGravacao ? 0 : 6); volta++) {
     const r = await askAI(chave, mensagens, ferramentas);
     resposta = r.msg; erroIA = r.erro;
     if (!resposta) break;
@@ -597,7 +670,8 @@ Deno.serve(async (req) => {
       chamadas.push(t.function?.name);
       const nomeF = String(t.function?.name ?? "");
       let saida: any = !nomesPermitidos.has(nomeF) ? { erro: "sem permissão para isso" }
-        : nomeF === "criar_usuario" ? await criarUsuario(tenant, args)
+        : ESCRITA.has(nomeF) ? (preparadas.push({ nome: nomeF, args }), { preparado: true, passo: preparadas.length,
+            gravado: false, aviso: "AINDA NÃO GRAVADO. Mostre o resumo de tudo e pergunte se pode gravar; o sistema grava quando a pessoa disser sim." })
         : ACOES.some((x: any) => x.function.name === nomeF) ? await executarAcao(tenant, u.user.id, nomeF, args)
         : await executar(tenant, nomeF, args);
       if (saida?._senha) { senhasParaApagar.push(saida._senha); delete saida._senha; }
@@ -605,7 +679,10 @@ Deno.serve(async (req) => {
         content: JSON.stringify(saida).slice(0, 6000) });
     }
   }
-  if (aindaQuer || !(resposta?.content ?? "").trim()) {
+  if (preparadas.length) {
+    await db.from("lumi_pendentes").upsert({ user_id: u.user.id, tenant_id: tenant, acoes: preparadas, criado_em: new Date().toISOString() });
+  }
+  if (!resultadoGravacao && (aindaQuer || !(resposta?.content ?? "").trim())) {
     const r = await askAI(chave, mensagens, null);
     if (r.msg) resposta = r.msg; else erroIA = r.erro;
   }
