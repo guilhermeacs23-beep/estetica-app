@@ -1,6 +1,6 @@
 // Lumi do Studio RPM — assistente dentro do painel: números (só dono), guia do
 // sistema e cadastros (cliente, carro, OS, estoque) para toda a equipe.
-// v4 10/12/2026 cadastros · v5 login pelo dono · v6 servidor confirma e grava · v7 entende áudio.
+// v4 10/12/2026 cadastros · v5 login pelo dono · v6 servidor confirma e grava · v7 entende áudio · v8 regras comuns das Lumis.
 //
 // Mesmo desenho da Lumi da Jessica (jc-lumi-dona): ferramentas prontas para o
 // que se pergunta todo dia + uma consulta livre para o resto, e a regra de ouro
@@ -596,6 +596,22 @@ async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null)
 }
 
 // ------------------------------------------------------------------ handler
+
+// ---- Regras comuns a TODAS as Lumis (tabela lumi_regras, projeto principal).
+// Mudou uma regra lá, todas as Lumis passam a seguir em até 5 minutos, sem
+// redeploy. É assim que elas evoluem juntas (pedido do Guilherme, 14/12/2026).
+const REGRAS_URL = "https://lpljcfvhwwpgqeyincub.supabase.co/functions/v1/lumi-regras";
+let REGRAS_CACHE = { em: 0, texto: "" };
+async function regrasComuns(papel: "cliente" | "dona" | "equipe"): Promise<string> {
+  if (Date.now() - REGRAS_CACHE.em < 300_000) return REGRAS_CACHE.texto;
+  try {
+    const r = await fetch(`${REGRAS_URL}?papel=${papel}`);
+    const d = await r.json();
+    if (typeof d?.texto === "string") REGRAS_CACHE = { em: Date.now(), texto: d.texto };
+  } catch { /* fora do ar: segue com as regras que já tinha */ }
+  return REGRAS_CACHE.texto;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
@@ -663,7 +679,7 @@ Deno.serve(async (req) => {
   }
 
   const mensagens: any[] = [
-    { role: "system", content: PROMPT.replace("{{HOJE}}", hoje).replace("{{QUEM}}", quem) },
+    { role: "system", content: PROMPT.replace("{{HOJE}}", hoje).replace("{{QUEM}}", quem) + (await regrasComuns("equipe")) },
     ...((hist ?? []).reverse().map((m: any) => ({ role: m.role, content: String(m.conteudo).slice(0, 800) }))),
     { role: "user", content: pergunta },
   ];
