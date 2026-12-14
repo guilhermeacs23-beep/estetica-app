@@ -4,6 +4,7 @@
  * continuam só do dono: quem trava é a Edge Function rpm-lumi, pelo login.
  */
 import { useEffect, useRef, useState } from "react";
+import { useGravador } from "@/lib/useGravador";
 import { createClient } from "@/lib/supabase/client";
 
 type Msg = { role: "user" | "assistant"; conteudo: string };
@@ -120,6 +121,34 @@ export default function LumiBalao({ nome, dono = false }: { nome?: string | null
     }
   }
 
+  // Microfone (14/12/2026): fala com a Lumi em vez de digitar.
+  const { gravando, iniciar, parar } = useGravador();
+  async function microfone() {
+    if (pensando) return;
+    if (!gravando) {
+      const ok = await iniciar();
+      if (!ok) setMsgs(m => [...m, { role: "assistant", conteudo: "Não consegui usar o microfone. Libere o acesso ao microfone no navegador e tente de novo." }]);
+      return;
+    }
+    const audio = await parar();
+    if (!audio) return;
+    setMsgs(m => [...m, { role: "user", conteudo: "🎤 …" }]);
+    setPensando(true);
+    try {
+      const d = await chamar({ audio_base64: audio.base64, mime: audio.mime });
+      setMsgs(m => {
+        const c = [...m];
+        const i = c.map(x => x.conteudo).lastIndexOf("🎤 …");
+        if (i >= 0) c[i] = { role: "user", conteudo: d?.transcricao ? `🎤 ${d.transcricao}` : "🎤 (áudio)" };
+        return [...c, { role: "assistant", conteudo: d?.resposta ?? "Não consegui responder agora." }];
+      });
+    } catch {
+      setMsgs(m => [...m, { role: "assistant", conteudo: "Não consegui falar com o servidor agora. Tenta de novo em instantes?" }]);
+    } finally {
+      setPensando(false);
+    }
+  }
+
   async function limpar() {
     await chamar({ acao: "limpar" }).catch(() => {});
     setMsgs([]);
@@ -200,11 +229,16 @@ export default function LumiBalao({ nome, dono = false }: { nome?: string | null
             </div>
           )}
           <div style={{ display: "flex", gap: 8, padding: 10, borderTop: msgs.length > 0 ? "none" : "1px solid var(--border)" }}>
-            <textarea ref={inputRef} value={texto} rows={1} placeholder="Pergunte à Lumi…"
+            <textarea ref={inputRef} value={texto} rows={1} placeholder={gravando ? "Gravando… toque em ■ para enviar" : "Pergunte à Lumi…"}
               onChange={e => setTexto(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); perguntar(); } }}
               style={{ flex: 1, resize: "none", fontSize: 13, padding: "9px 11px", borderRadius: 10,
                 border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", fontFamily: "inherit", maxHeight: 96 }} />
+            <button onClick={microfone} disabled={pensando} title={gravando ? "Parar e enviar" : "Falar com a Lumi"}
+              style={{ padding: "0 12px", borderRadius: 10, border: gravando ? 0 : "1px solid var(--border)", fontSize: 16, cursor: "pointer",
+                background: gravando ? "#e5484d" : "var(--bg)", color: gravando ? "#fff" : "var(--text)", opacity: pensando ? 0.5 : 1 }}>
+              {gravando ? "■" : "🎤"}
+            </button>
             <button onClick={() => perguntar()} disabled={pensando || !texto.trim()}
               style={{ padding: "0 14px", borderRadius: 10, border: 0, fontWeight: 600, fontSize: 13, cursor: "pointer",
                 background: AZUL, color: "#fff", opacity: pensando || !texto.trim() ? 0.5 : 1 }}>Enviar</button>

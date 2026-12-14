@@ -1,6 +1,6 @@
 // Lumi do Studio RPM — assistente dentro do painel: números (só dono), guia do
 // sistema e cadastros (cliente, carro, OS, estoque) para toda a equipe.
-// v4 10/12/2026 cadastros · v5 login pelo dono · v6 servidor confirma e grava.
+// v4 10/12/2026 cadastros · v5 login pelo dono · v6 servidor confirma e grava · v7 entende áudio.
 //
 // Mesmo desenho da Lumi da Jessica (jc-lumi-dona): ferramentas prontas para o
 // que se pergunta todo dia + uma consulta livre para o resto, e a regra de ouro
@@ -532,6 +532,24 @@ Hoje é {{HOJE}}. "Esse mês", "semana passada" etc. se resolvem a partir daí.
 Ao chamar ferramenta, mande datas AAAA-MM-DD.`;
 
 // ------------------------------------------------------------------ IA
+async function transcrever(chave: string, b64: string, mime: string): Promise<string | null> {
+  try {
+    const bytes = Uint8Array.from(atob(b64.replace(/^data:[^,]+,/, "")), (c) => c.charCodeAt(0));
+    if (!bytes.length || bytes.length > 15 * 1024 * 1024) return null;
+    const tipo = mime.split(";")[0];
+    const fd = new FormData();
+    fd.append("file", new File([bytes], tipo.includes("mp4") ? "audio.m4a" : tipo.includes("ogg") ? "audio.ogg" : "audio.webm", { type: tipo }));
+    fd.append("model", "whisper-large-v3-turbo");
+    fd.append("language", "pt");
+    fd.append("response_format", "json");
+    fd.append("temperature", "0");
+    const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${chave}` }, body: fd });
+    const d = await r.json().catch(() => ({}));
+    const t = String(d?.text ?? "").trim();
+    return r.ok && t ? t : null;
+  } catch { return null; }
+}
+
 async function chaveIA(): Promise<string> {
   const { data: k } = await db.rpc("lumi_chave_ia");
   return String(k ?? "");
@@ -613,11 +631,19 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
-  const pergunta = String(corpo?.pergunta ?? "").trim().slice(0, 1500);
-  if (!pergunta) return json({ erro: "faltou a pergunta" }, 400);
-
   const chave = await chaveIA();
   if (!chave) return json({ erro: "ia_sem_chave" }, 500);
+
+  // Áudio (v7, 14/12/2026): o microfone do balão manda a gravação; vira texto
+  // aqui (Whisper na Groq) e segue igual a uma pergunta escrita.
+  let pergunta = String(corpo?.pergunta ?? "").trim().slice(0, 1500);
+  let transcricao: string | null = null;
+  if (!pergunta && corpo?.audio_base64) {
+    transcricao = await transcrever(chave, String(corpo.audio_base64), String(corpo?.mime ?? "audio/webm"));
+    if (!transcricao) return json({ erro: "nao_entendi_audio", resposta: "Não consegui entender o áudio. Pode falar de novo, mais perto do microfone, ou escrever?" }, 200);
+    pergunta = transcricao.slice(0, 1500);
+  }
+  if (!pergunta) return json({ erro: "faltou a pergunta" }, 400);
 
   const hoje = new Date().toLocaleDateString("pt-BR", {
     weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
@@ -702,5 +728,5 @@ Deno.serve(async (req) => {
     for (const v of velhas ?? []) await db.from("lumi_conversas").update({ conteudo: tirarSenha(v.conteudo) }).eq("id", v.id);
   }
 
-  return json({ resposta: final, ferramentas: chamadas, erro_ia: erroIA });
+  return json({ resposta: final, transcricao, ferramentas: chamadas, erro_ia: erroIA });
 });
