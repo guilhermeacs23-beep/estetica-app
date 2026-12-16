@@ -7,7 +7,32 @@ import { useEffect, useRef, useState } from "react";
 import { useGravador } from "@/lib/useGravador";
 import { createClient } from "@/lib/supabase/client";
 
-type Msg = { role: "user" | "assistant"; conteudo: string };
+// audio: resposta falada (16/12/2026) — quem fala com a Lumi ouve a voz dela (voz nº 3).
+type Msg = { role: "user" | "assistant"; conteudo: string; audio?: string };
+
+/** MP3 em base64 que a rpm-lumi devolve -> endereço tocável no navegador. */
+function audioUrl(b64?: string, mime = "audio/mpeg"): string | undefined {
+  if (!b64) return undefined;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch { return undefined; }
+}
+
+/** Resposta em voz: o áudio toca sozinho; o texto fica guardado em "ver texto". */
+function RespostaFalada({ m }: { m: Msg }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, whiteSpace: "normal" }}>
+      <audio src={m.audio} controls autoPlay preload="auto" style={{ width: 230, maxWidth: "100%", height: 36 }} />
+      <details>
+        <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--text-muted)" }}>ver texto</summary>
+        <div style={{ marginTop: 6, whiteSpace: "pre-wrap" }}><Texto t={m.conteudo} /></div>
+      </details>
+    </div>
+  );
+}
 
 // Cor da Valora: o balão se destaca do vermelho da loja de propósito.
 const AZUL = "linear-gradient(135deg,#2ea8ff 0%,#0d6fc0 65%,#0a4f8f 100%)";
@@ -122,6 +147,8 @@ export default function LumiBalao({ nome, dono = false }: { nome?: string | null
   }
 
   // Microfone (14/12/2026): fala com a Lumi em vez de digitar.
+  // Desde 16/12 a resposta volta também em VOZ (voz nº 3): o balão toca o áudio e
+  // guarda o texto em "ver texto". Se a voz falhar no servidor, vem só o texto.
   const { gravando, iniciar, parar } = useGravador();
   async function microfone() {
     if (pensando) return;
@@ -140,7 +167,8 @@ export default function LumiBalao({ nome, dono = false }: { nome?: string | null
         const c = [...m];
         const i = c.map(x => x.conteudo).lastIndexOf("🎤 …");
         if (i >= 0) c[i] = { role: "user", conteudo: d?.transcricao ? `🎤 ${d.transcricao}` : "🎤 (áudio)" };
-        return [...c, { role: "assistant", conteudo: d?.resposta ?? "Não consegui responder agora." }];
+        return [...c, { role: "assistant", conteudo: d?.resposta ?? "Não consegui responder agora.",
+          audio: audioUrl(d?.audio_base64, d?.audio_mime) }];
       });
     } catch {
       setMsgs(m => [...m, { role: "assistant", conteudo: "Não consegui falar com o servidor agora. Tenta de novo em instantes?" }]);
@@ -208,7 +236,7 @@ export default function LumiBalao({ nome, dono = false }: { nome?: string | null
                 border: m.role === "user" ? "none" : "1px solid var(--border)",
                 borderRadius: m.role === "user" ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
                 padding: "8px 11px", fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                {m.role === "assistant" ? <Texto t={m.conteudo} /> : m.conteudo}
+                {m.role === "assistant" ? (m.audio ? <RespostaFalada m={m} /> : <Texto t={m.conteudo} />) : m.conteudo}
               </div>
             ))}
             {pensando && (

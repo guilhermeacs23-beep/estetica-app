@@ -1,6 +1,9 @@
 // Lumi do Studio RPM — assistente dentro do painel: números (só dono), guia do
 // sistema e cadastros (cliente, carro, OS, estoque) para toda a equipe.
 // v4 10/12/2026 cadastros · v5 login pelo dono · v6 servidor confirma e grava · v7 entende áudio · v8 regras comuns das Lumis.
+// v9 16/12/2026: cadastra serviço novo · responde em voz (voz nº 3) quando recebe áudio ·
+//    nunca pergunta "Posso gravar?" sem ter preparado nada · espera o limite da Groq e
+//    descarta preparo pela metade quando a IA cai no meio.
 //
 // Mesmo desenho da Lumi da Jessica (jc-lumi-dona): ferramentas prontas para o
 // que se pergunta todo dia + uma consulta livre para o resto, e a regra de ouro
@@ -123,18 +126,23 @@ const ACOES = [
       modelo: { type: "string" }, cor: { type: "string" }, ano: { type: "number" }, ...CONF },
       required: ["cliente_id", "placa", "modelo"]  } } },
   { type: "function", function: { name: "abrir_os",
-    description: "Prepara a abertura de uma Ordem de Serviço (status Aguardando) com um ou mais serviços (ids de buscar_servico; preço = preço base). cliente_id/veiculo_id vêm de buscar_cliente, ou \"NOVO\" para o que foi preparado nesta mesma resposta.",
+    description: "Prepara a abertura de uma Ordem de Serviço (status Aguardando) com um ou mais serviços (ids de buscar_servico, ou \"NOVO\" para o serviço preparado nesta mesma resposta; preço = preço base). cliente_id/veiculo_id vêm de buscar_cliente, ou \"NOVO\" para o que foi preparado nesta mesma resposta.",
     parameters: { type: "object", properties: { cliente_id: { type: "string" }, veiculo_id: { type: "string" },
       servico_ids: { type: "array", items: { type: "string" } }, data_entrada: { type: "string", description: "AAAA-MM-DD, padrão hoje" },
       hora_entrada: { type: "string", description: "HH:MM, opcional" }, observacoes: { type: "string" }, ...CONF },
       required: ["cliente_id", "veiculo_id", "servico_ids"]  } } },
+  { type: "function", function: { name: "cadastrar_servico",
+    description: "Prepara o cadastro de um SERVIÇO novo (ex.: vitrificação de farol). Só depois de buscar_servico e ver que não existe. Para usar na OS desta mesma resposta, ponha \"NOVO\" em servico_ids do abrir_os.",
+    parameters: { type: "object", properties: { nome: { type: "string" }, preco: { type: "number", description: "preço base em reais" },
+      categoria: { type: "string", description: "Lavagem, Polimento, Vitrificação, Higienização, Película ou Outros" },
+      tempo_min: { type: "number", description: "tempo estimado em minutos, opcional" }, ...CONF }, required: ["nome", "preco"]  } } },
   { type: "function", function: { name: "cadastrar_produto",
     description: "Prepara o cadastro de um produto/insumo novo no estoque.",
     parameters: { type: "object", properties: { nome: { type: "string" }, unidade: { type: "string", description: "un, L, ml, kg, g, cx..." },
       estoque_atual: { type: "number" }, estoque_minimo: { type: "number" }, custo_unitario: { type: "number" },
       fornecedor: { type: "string" }, ...CONF }, required: ["nome", "unidade"]  } } },
   { type: "function", function: { name: "movimentar_estoque",
-    description: "Prepara ENTRADA (quantidade positiva) ou BAIXA (quantidade negativa) num produto existente (produto_id de buscar_produto).",
+    description: "Prepara ENTRADA (quantidade positiva) ou BAIXA (quantidade negativa) num produto existente (produto_id de buscar_produto). Produto NOVO: não use esta; ponha a quantidade em estoque_atual do cadastrar_produto.",
     parameters: { type: "object", properties: { produto_id: { type: "string" }, quantidade: { type: "number" }, ...CONF },
       required: ["produto_id", "quantidade"]  } } },
 ];
@@ -170,7 +178,7 @@ async function criarUsuario(tenant: string, a: Record<string, any>) {
     _senha: senha };
 }
 
-const ESCRITA = new Set(["cadastrar_cliente", "cadastrar_veiculo", "abrir_os", "cadastrar_produto", "movimentar_estoque", "criar_usuario"]);
+const ESCRITA = new Set(["cadastrar_cliente", "cadastrar_veiculo", "cadastrar_servico", "abrir_os", "cadastrar_produto", "movimentar_estoque", "criar_usuario"]);
 // "sim", "pode", "ok, grava"... curto e sem "não".
 function ehSim(t: string): boolean {
   const x = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -179,18 +187,26 @@ function ehSim(t: string): boolean {
 }
 
 // Executa, em ordem, o que a pessoa confirmou. "NOVO" liga ao cliente/veículo criado antes.
-async function executarPendentes(tenant: string, userId: string, acoes: Array<{ nome: string; args: any }>) {
-  const feitos: unknown[] = []; let cli = "", vei = "";
+async function executarPendentes(tenant: string, userId: string, acoesIn: Array<{ nome: string; args: any }>) {
+  // Cliente, carro e serviço novos sempre antes da OS, seja qual for a ordem em que o modelo preparou.
+  const ORDEM: Record<string, number> = { cadastrar_cliente: 1, cadastrar_veiculo: 2, cadastrar_servico: 3, abrir_os: 4,
+    cadastrar_produto: 5, movimentar_estoque: 6 };
+  const acoes = [...acoesIn].sort((x, y) => (ORDEM[x.nome] ?? 9) - (ORDEM[y.nome] ?? 9));
+  const feitos: unknown[] = []; let cli = "", vei = "", srv = "", prd = "";
   const senhas: string[] = [];
   for (const [i, p] of acoes.entries()) {
     const a = { ...p.args };
     if (a.cliente_id === "NOVO") a.cliente_id = cli;
     if (a.veiculo_id === "NOVO") a.veiculo_id = vei;
+    if (a.produto_id === "NOVO") a.produto_id = prd;
+    if (Array.isArray(a.servico_ids)) a.servico_ids = a.servico_ids.map((x: unknown) => (x === "NOVO" ? srv : x));
     const r: any = p.nome === "criar_usuario" ? await criarUsuario(tenant, a) : await executarAcao(tenant, userId, p.nome, a);
     if (r?._senha) { senhas.push(r._senha); delete r._senha; }
     feitos.push({ passo: i + 1, acao: p.nome, resultado: r });
     if (p.nome === "cadastrar_cliente" && r?.ok) cli = r.cliente?.id ?? "";
     if (p.nome === "cadastrar_veiculo" && r?.ok) vei = r.veiculo?.id ?? "";
+    if (p.nome === "cadastrar_servico" && r?.ok) srv = r.servico?.id ?? "";
+    if (p.nome === "cadastrar_produto" && r?.ok) prd = r.produto?.id ?? "";
     if (!r?.ok) { if (i + 1 < acoes.length) feitos.push({ aviso: `parei aqui: os ${acoes.length - i - 1} passo(s) seguintes NÃO foram feitos` }); break; }
   }
   return { feitos, senhas };
@@ -200,7 +216,7 @@ async function executarPendentes(tenant: string, userId: string, acoes: Array<{ 
 // da OS no teste (gravou nº 2, escreveu nº 3). Número gravado não passa por IA.
 const brl = (v: unknown) => Number(v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const NOME_ACAO: Record<string, string> = { cadastrar_cliente: "cadastrar o cliente", cadastrar_veiculo: "cadastrar o carro",
-  abrir_os: "abrir a OS", cadastrar_produto: "cadastrar o produto", movimentar_estoque: "lançar no estoque", criar_usuario: "criar o login" };
+  cadastrar_servico: "cadastrar o serviço", abrir_os: "abrir a OS", cadastrar_produto: "cadastrar o produto", movimentar_estoque: "lançar no estoque", criar_usuario: "criar o login" };
 function textoGravacao(feitos: any[]): string {
   const l: string[] = [];
   for (const f of feitos) {
@@ -210,6 +226,7 @@ function textoGravacao(feitos: any[]): string {
     switch (f.acao) {
       case "cadastrar_cliente": l.push(`✅ Cliente **${r.cliente?.nome}** cadastrado.`); break;
       case "cadastrar_veiculo": l.push(`✅ Carro **${[r.veiculo?.marca, r.veiculo?.modelo].filter(Boolean).join(" ")} ${r.veiculo?.placa}** cadastrado para ${r.cliente}.`); break;
+      case "cadastrar_servico": l.push(`✅ Serviço **${r.servico?.nome}** cadastrado (${brl(r.servico?.preco_base)}) — está em **Serviços**.`); break;
       case "abrir_os": l.push(`✅ **OS nº ${r.os_numero}** aberta — ${r.cliente}, ${r.veiculo}: ${(r.servicos ?? []).join(", ")} (${brl(r.valor_total)}).`,
         `Está em **Ordens de Serviço**, como "Aguardando". Desconto, pagamento, checklist e fotos você completa dentro da OS.`); break;
       case "cadastrar_produto": l.push(`✅ Produto **${r.produto?.nome}** cadastrado no estoque (${r.produto?.estoque_atual} ${r.produto?.unidade}, mínimo ${r.produto?.estoque_minimo}).`); break;
@@ -307,6 +324,18 @@ async function executarAcao(tenant: string, userId: string, nome: string, a: Rec
       if (e2) { await db.from("ordens_servico").delete().eq("id", os.id); return { ok: false, erro: "serviços não gravaram: " + e2.message }; }
       return { ok: true, os_numero: os.numero, cliente: c.nome, veiculo: `${v.modelo} ${v.placa}`, servicos: servs.map((s: any) => s.nome), valor_total: total,
         onde_ver: `Ordens de Serviço → OS nº ${os.numero}` };
+    }
+    case "cadastrar_servico": {
+      const nomeS = limpo(a.nome, 100); if (nomeS.length < 2) return { ok: false, erro: "nome obrigatório" };
+      const preco = Number(a.preco);
+      if (!Number.isFinite(preco) || preco <= 0 || preco > 100000) return { ok: false, erro: "preço inválido" };
+      const { data: ja } = await db.from("servicos").select("id, nome, preco_base").eq("tenant_id", tenant).eq("ativo", true).ilike("nome", nomeS).maybeSingle();
+      if (ja) return { ok: false, erro: "já existe serviço com esse nome", servico: ja };
+      const tempo = Number(a.tempo_min) > 0 && Number(a.tempo_min) < 2000 ? Math.round(Number(a.tempo_min)) : null;
+      const { data, error } = await db.from("servicos").insert({ tenant_id: tenant, ativo: true, nome: nomeS, preco_base: Math.round(preco * 100) / 100,
+        categoria: limpo(a.categoria, 40) || "Outros", ...(tempo ? { tempo_estimado: tempo, duracao_min: tempo } : {}) })
+        .select("id, nome, categoria, preco_base").single();
+      return error ? { ok: false, erro: error.message } : { ok: true, servico: data };
     }
     case "cadastrar_produto": {
       const nomeP = limpo(a.nome, 100); if (nomeP.length < 2) return { ok: false, erro: "nome obrigatório" };
@@ -466,13 +495,15 @@ Converse, em português do Brasil, direto. Comece pelo número que responde a
 pergunta, depois no máximo duas linhas do que ele significa. Se notar algo que
 ele não perguntou mas muda a leitura, fale em uma linha.
 Reais no formato brasileiro: R$ 2.420,00. Sem jargão.
-Pode usar **negrito** e listas com "- ". No máximo 8 linhas.
+Pode usar **negrito** e listas com "- ". No máximo 8 linhas. NUNCA use tabela (o balão não
+mostra tabela).
 Nunca mostre SQL, nome de visão ou nome de ferramenta para ele.
 
 === CONVERSA ===
 Responda SÓ a última pergunta. As mensagens anteriores são contexto (para
 entender "e no mês passado?" ou "e desses, quem gastou mais?"); nunca repita
-uma resposta anterior.
+uma resposta anterior nem responda de novo uma pergunta antiga. Se a última mensagem
+é um pedido de cadastro, trate só dele.
 
 === QUEM ESTÁ FALANDO ===
 {{QUEM}}
@@ -498,8 +529,8 @@ Tela inicial = os quadrados vermelhos. No computador também há o menu à esque
 - Só o dono: FINANCEIRO, RELATÓRIOS, CONFIGURAÇÕES e USUÁRIOS (ACESSOS) → "+ Novo Usuario",
   onde se cria login (nome, e-mail, senha e papel).
 Ensine em passos curtos e numerados, com o nome exato do botão entre aspas. Se a
-pessoa preferir, ofereça fazer por ela (você consegue cadastrar cliente, carro, OS e
-estoque). Não invente tela, botão ou campo que não está neste guia.
+pessoa preferir, ofereça fazer por ela (você consegue cadastrar cliente, carro, serviço,
+OS e estoque). Não invente tela, botão ou campo que não está neste guia.
 
 === O QUE VOCÊ CONSEGUE FAZER ===
 Só peça dados para algo que você tem ferramenta para fazer. Se não tem, diga logo no
@@ -513,10 +544,18 @@ pessoa troca depois). "Permissão total" = dono. Nunca repita a senha na respost
 1. Procure antes (buscar_cliente, buscar_servico, buscar_produto). Nunca cadastre em
    duplicidade; se achar mais de um parecido, pergunte qual.
 2. Faltou dado obrigatório? Pergunte TUDO o que falta numa mensagem só
-   (OS: cliente, carro e serviço; carro: placa e modelo; produto: nome e unidade).
+   (OS: cliente, carro e serviço; carro: placa e modelo; produto: nome e unidade —
+   produto novo que já chega com quantidade: ponha em estoque_atual, sem movimentar_estoque;
+   serviço novo: nome e preço).
+   Serviço que não existe na lista (buscar_servico) NÃO impede a OS: se a pessoa disse o
+   preço, prepare cadastrar_servico junto (e use "NOVO" no abrir_os); se não disse,
+   pergunte só o preço. Se houver um serviço parecido na lista, pergunte se é ele antes.
 3. As ferramentas de cadastro só PREPARAM — nada é gravado na hora. Prepare TODOS os
    passos do pedido na mesma resposta (ex.: cliente novo + carro + OS, usando
-   cliente_id/veiculo_id = "NOVO" para ligar ao que acabou de preparar). Depois mostre
+   cliente_id/veiculo_id = "NOVO" e servico_ids ["NOVO"] para ligar ao que acabou de preparar).
+   Chame TODAS as ferramentas de preparo de uma vez, na mesma rodada (várias chamadas
+   juntas), logo depois das buscas. SÓ escreva "Posso gravar?" depois de CHAMAR as
+   ferramentas de cadastro — resumo sem ferramenta chamada não grava nada. Depois mostre
    UM resumo com tudo, em 2-5 linhas, e termine com "Posso gravar?".
    O sistema grava sozinho quando a pessoa responder "sim". NUNCA diga que gravou,
    registrou ou abriu algo na mesma resposta em que preparou.
@@ -555,45 +594,60 @@ async function chaveIA(): Promise<string> {
   return String(k ?? "");
 }
 
-async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null) {
-  let ultimo = "sem detalhe";
+async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null, soTexto = false) {
+  // v9: o limite por minuto da Groq é da conta (compartilhada com as outras Lumis).
+  // No teste de 16/12 os dois modelos bateram no limite no meio de um cadastro e a
+  // resposta final saiu sem as ferramentas. Agora cada modelo espera o que a Groq
+  // pede (até 30s por vez, 45s no total) antes de desistir; todos os erros voltam juntos.
+  // soTexto: volta final. Mandar sem ferramentas faz o gpt-oss quebrar ("Tool choice is
+  // none, but model called a tool") quando o histórico tem chamadas; então vão as
+  // ferramentas e um pedido explícito de resposta em texto.
+  const erros: string[] = [];
+  let esperou = 0;
+  if (soTexto) mensagens = [...mensagens, { role: "system", content: "Agora responda à pessoa em texto, sem chamar nenhuma ferramenta." }];
+  const pedir = (corpo: unknown) => fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST", headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
+  }).then((r) => r.json()).catch((e) => ({ error: { message: String(e) } }));
   for (const modelo of MODELOS) {
-    try {
-      const corpo: Record<string, unknown> = { model: modelo, temperature: 0.2, max_tokens: 1400, messages: mensagens };
-      if (ferramentas) { corpo.tools = ferramentas; corpo.tool_choice = "auto"; }
-      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-        body: JSON.stringify(corpo),
-      });
-      const d = await r.json();
-      if (d?.error) {
-        const m = String(d.error.message ?? "");
-        ultimo = `${modelo}: ${m.slice(0, 120)}`;
-        // Limite por minuto do Groq (conta compartilhada com a Lumi da Jessica):
-        // espera o tempo que ele pede, até 12s, e tenta o mesmo modelo de novo.
-        const espera = m.match(/try again in ([\d.]+)s/i);
-        if (/rate limit/i.test(m) && espera && Number(espera[1]) <= 12) {
-          await new Promise((ok) => setTimeout(ok, Number(espera[1]) * 1000 + 300));
-          const r2 = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-            body: JSON.stringify(corpo),
-          });
-          const d2 = await r2.json();
-          const msg2 = d2?.choices?.[0]?.message;
-          if (msg2) return { msg: msg2, erro: null as string | null };
-          if (d2?.error) ultimo = `${modelo}: ${String(d2.error.message ?? "").slice(0, 120)}`;
-        }
-        continue;
-      }
+    const corpo: Record<string, unknown> = { model: modelo, temperature: 0.2, max_tokens: 1400, messages: mensagens };
+    if (ferramentas) { corpo.tools = ferramentas; corpo.tool_choice = "auto"; }
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      const d: any = await pedir(corpo);
       const msg = d?.choices?.[0]?.message;
       if (msg) return { msg, erro: null as string | null };
-      ultimo = `${modelo}: resposta vazia`;
-    } catch (e) { ultimo = `${modelo}: ${String(e).slice(0, 120)}`; }
+      const m = String(d?.error?.message ?? "resposta vazia");
+      erros.push(`${modelo}: ${m.slice(0, 300)}`);
+      const espera = m.match(/try again in (?:(\d+)m)?([\d.]+)s/i);
+      const seg = espera ? Number(espera[1] ?? 0) * 60 + Number(espera[2]) : null;
+      if (!/rate limit/i.test(m) || seg === null || seg > 30 || esperou + seg > 45) break;
+      esperou += seg;
+      await new Promise((ok) => setTimeout(ok, seg * 1000 + 400));
+    }
   }
-  return { msg: null, erro: ultimo };
+  return { msg: null, erro: erros.join(" | ") };
 }
+
+// ------------------------------------------------------------------ voz (v9)
+// Quem fala com a Lumi recebe a resposta em voz — a voz nº 3, a mesma da Lumi da
+// Jessica e da STC. O token do serviço de voz mora só no projeto principal: lá a
+// função lumi-voz confere o login desta pessoa aqui no RPM e devolve o MP3.
+// Falhou a voz, a resposta vai em texto, como antes.
+const VOZ_URL = "https://lpljcfvhwwpgqeyincub.supabase.co/functions/v1/lumi-voz";
+async function vozDaLumi(jwt: string, texto: string): Promise<string | null> {
+  try {
+    const r = await fetch(VOZ_URL, { method: "POST", signal: AbortSignal.timeout(50000),
+      headers: { Authorization: `Bearer ${jwt}`, "x-projeto": "rpm", "Content-Type": "application/json" },
+      body: JSON.stringify({ texto, formato: "mp3" }) });
+    if (!r.ok) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b.length < 1000) return null;
+    let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch { return null; }
+}
+const AVISO_AUDIO = "\n\n[AVISO DO SISTEMA] A pessoa falou por ÁUDIO e a sua resposta será convertida em VOZ. " +
+  "Escreva como quem fala: frases curtas, sem tabela, sem lista com marcadores e sem negrito. " +
+  "Continue usando as ferramentas normalmente e, se preparou cadastro, termine com \"Posso gravar?\".";
 
 // ------------------------------------------------------------------ handler
 
@@ -656,7 +710,11 @@ Deno.serve(async (req) => {
   let transcricao: string | null = null;
   if (!pergunta && corpo?.audio_base64) {
     transcricao = await transcrever(chave, String(corpo.audio_base64), String(corpo?.mime ?? "audio/webm"));
-    if (!transcricao) return json({ erro: "nao_entendi_audio", resposta: "Não consegui entender o áudio. Pode falar de novo, mais perto do microfone, ou escrever?" }, 200);
+    if (!transcricao) {
+      const resposta = "Não consegui entender o áudio. Pode falar de novo, mais perto do microfone, ou escrever?";
+      const audio = await vozDaLumi(jwt, resposta);
+      return json({ erro: "nao_entendi_audio", resposta, ...(audio ? { audio_base64: audio, audio_mime: "audio/mpeg" } : {}) }, 200);
+    }
     pergunta = transcricao.slice(0, 1500);
   }
   if (!pergunta) return json({ erro: "faltou a pergunta" }, 400);
@@ -679,7 +737,7 @@ Deno.serve(async (req) => {
   }
 
   const mensagens: any[] = [
-    { role: "system", content: PROMPT.replace("{{HOJE}}", hoje).replace("{{QUEM}}", quem) + (await regrasComuns("equipe")) },
+    { role: "system", content: PROMPT.replace("{{HOJE}}", hoje).replace("{{QUEM}}", quem) + (await regrasComuns("equipe")) + (transcricao ? AVISO_AUDIO : "") },
     ...((hist ?? []).reverse().map((m: any) => ({ role: m.role, content: String(m.conteudo).slice(0, 800) }))),
     { role: "user", content: pergunta },
   ];
@@ -688,7 +746,7 @@ Deno.serve(async (req) => {
   // (lição da Lumi da Jessica: sem ela o modelo às vezes termina querendo chamar mais uma).
   const chamadas: string[] = [];
   const preparadas: Array<{ nome: string; args: any }> = [];
-  let resposta: any = null, erroIA: string | null = null, aindaQuer = false;
+  let resposta: any = null, erroIA: string | null = null, aindaQuer = false, falhouIA = false;
   if (resultadoGravacao) {
     // A pessoa disse sim: o servidor já gravou e responde sozinho, sem IA.
     chamadas.push("gravou_pendentes");
@@ -701,7 +759,7 @@ Deno.serve(async (req) => {
   for (let volta = 0; volta < (resultadoGravacao ? 0 : 6); volta++) {
     const r = await askAI(chave, mensagens, ferramentas);
     resposta = r.msg; erroIA = r.erro;
-    if (!resposta) break;
+    if (!resposta) { falhouIA = true; break; }
     const tools = resposta.tool_calls ?? [];
     if (!tools.length) { aindaQuer = false; break; }
     aindaQuer = true;
@@ -721,16 +779,38 @@ Deno.serve(async (req) => {
         content: JSON.stringify(saida).slice(0, 6000) });
     }
   }
+  // A IA caiu no meio (limite da Groq): o que foi preparado pode estar pela metade
+  // (ex.: serviço e cliente sem o carro e a OS). Não guarda nada pela metade.
+  if (falhouIA && preparadas.length) { chamadas.push("descartou_preparo_incompleto"); preparadas.length = 0; }
   if (preparadas.length) {
     await db.from("lumi_pendentes").upsert({ user_id: u.user.id, tenant_id: tenant, acoes: preparadas, criado_em: new Date().toISOString() });
   }
-  if (!resultadoGravacao && (aindaQuer || !(resposta?.content ?? "").trim())) {
-    const r = await askAI(chave, mensagens, null);
-    if (r.msg) resposta = r.msg; else erroIA = r.erro;
+  if (!resultadoGravacao && !falhouIA && (aindaQuer || !(resposta?.content ?? "").trim())) {
+    const r = await askAI(chave, mensagens, ferramentas, true);
+    if (r.msg) resposta = r.msg; else { erroIA = r.erro; falhouIA = true; }
   }
 
-  const final = (resposta?.content ?? "").trim()
-    || "Não consegui puxar esse número agora. Tenta de novo em instantes?";
+  let final = (falhouIA && !resultadoGravacao)
+    ? "Estou com muita gente me chamando agora e não consegui terminar — nada foi gravado. Pode repetir o pedido em um minutinho?"
+    : (resposta?.content ?? "").trim() || "Não consegui responder agora. Tenta de novo em instantes?";
+
+  // GUARDA (v9): "Posso gravar?" só existe se algo foi preparado de verdade.
+  // No teste de 16/12 a Lumi mostrou o resumo do cliente, carro e OS e perguntou
+  // "Posso gravar?" sem ter chamado nenhuma ferramenta de cadastro (a Groq estava
+  // no limite). O "sim" não gravava nada e ela repetia o resumo para sempre.
+  const pedeConfirmacao = /posso\s+(gravar|salvar|registrar|cadastrar|abrir|confirmar)|(gravo|salvo|registro|cadastro)\s*\?/i.test(final);
+  if (!resultadoGravacao && !preparadas.length && pedeConfirmacao) {
+    chamadas.push("guarda_sem_preparo");
+    final = "Tive uma instabilidade e não consegui preparar o cadastro agora — nada foi gravado. " +
+      "Pode repetir o pedido em um minutinho?";
+  }
+  // E o contrário: dizer que gravou quando o servidor não gravou nada.
+  if (!resultadoGravacao && /\b(gravei|cadastrei|registrei|abri a os|foi gravad|foi cadastrad|foi registrad|está gravad|os n[ºo°]\s*\d+ (foi )?aberta)/i.test(final)) {
+    chamadas.push("guarda_falso_gravado");
+    final = preparadas.length
+      ? final.replace(/\b(gravei|cadastrei|registrei)\b/gi, "preparei") + "\n\nAinda NÃO gravei: posso gravar?"
+      : "Ainda não gravei nada. Me diga de novo o que você quer cadastrar que eu preparo e te mostro antes de gravar.";
+  }
 
   // Senha de login criado não fica guardada em lugar nenhum da conversa.
   const tirarSenha = (t: string) => senhasParaApagar.reduce((x, s) => x.split(s).join("••••••"), t);
@@ -744,5 +824,8 @@ Deno.serve(async (req) => {
     for (const v of velhas ?? []) await db.from("lumi_conversas").update({ conteudo: tirarSenha(v.conteudo) }).eq("id", v.id);
   }
 
-  return json({ resposta: final, transcricao, ferramentas: chamadas, erro_ia: erroIA });
+  // Veio por áudio: devolve também a voz (o balão toca só a voz; o texto fica para quem quiser ler).
+  const audio = transcricao ? await vozDaLumi(jwt, final) : null;
+  return json({ resposta: final, transcricao, ferramentas: chamadas, erro_ia: erroIA,
+    ...(audio ? { audio_base64: audio, audio_mime: "audio/mpeg" } : {}) });
 });
