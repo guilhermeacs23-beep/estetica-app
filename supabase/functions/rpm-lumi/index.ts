@@ -6,6 +6,9 @@
 //    descarta preparo pela metade quando a IA cai no meio.
 // v10 16/12/2026 (noite): cerebro Claude Haiku via lumi-ia (reserva: Groq). A chave da
 //    Groq do Vault segue para transcrever audio (Whisper).
+// v11 17/12/2026: modo ensaio (conversas de referência) e origem "rpm" nos eventos do cérebro.
+//    Ensaio = corpo {ensaio:true} + cabeçalho x-lumi-ia: age como o perfil "Teste Valora (Claude)"
+//    (dono, loja do Alex), só LÊ e PREPARA; nada grava, nada vai para o histórico, sem voz.
 //
 // Mesmo desenho da Lumi da Jessica (jc-lumi-dona): ferramentas prontas para o
 // que se pergunta todo dia + uma consulta livre para o resto, e a regra de ouro
@@ -26,6 +29,7 @@ const db = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 const MODELOS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
 const LUMI_IA = "https://lpljcfvhwwpgqeyincub.supabase.co/functions/v1/lumi-ia";
 const LUMI_IA_TOKEN = "SMDDwmPsBstxqmE8T8XFF2A82bSYuG-G";
+const PERFIL_ENSAIO = "15cff007-0c5e-4818-b11b-a3ea11178ef4"; // "Teste Valora (Claude)", dono na loja do Alex
 const MAX_HIST = 6;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -598,7 +602,7 @@ async function chaveIA(): Promise<string> {
   return String(k ?? "");
 }
 
-async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null, soTexto = false) {
+async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null, soTexto = false, origem = "rpm") {
   // v9: o limite por minuto da Groq é da conta (compartilhada com as outras Lumis).
   // No teste de 16/12 os dois modelos bateram no limite no meio de um cadastro e a
   // resposta final saiu sem as ferramentas. Agora cada modelo espera o que a Groq
@@ -612,7 +616,7 @@ async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null,
   // v10 (16/12 noite): o pedido vai para o cerebro unico das Lumis (lumi-ia, Claude
   // Haiku, no projeto principal), que cai na Groq sozinho se o Claude falhar.
   const pedir = (corpo: unknown) => fetch(LUMI_IA, {
-    method: "POST", headers: { "x-lumi-ia": LUMI_IA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
+    method: "POST", headers: { "x-lumi-ia": LUMI_IA_TOKEN, "x-lumi-origem": origem, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
   }).then((r) => r.json()).catch((e) => ({ error: { message: String(e) } }));
   for (const modelo of MODELOS) {
     const corpo: Record<string, unknown> = { model: modelo, temperature: 0.2, max_tokens: 1400, messages: mensagens };
@@ -678,8 +682,12 @@ Deno.serve(async (req) => {
 
   // Quem é e se é dono — pelo login, nunca pelo corpo do pedido.
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const { data: u } = await db.auth.getUser(jwt);
+  let corpoCedo: any = null;
+  try { corpoCedo = await req.clone().json(); } catch { /* vazio */ }
+  const ensaio = corpoCedo?.ensaio === true && req.headers.get("x-lumi-ia") === LUMI_IA_TOKEN;
+  const { data: u } = ensaio ? { data: { user: { id: PERFIL_ENSAIO } } } : await db.auth.getUser(jwt);
   if (!u?.user) return json({ erro: "nao_autorizado" }, 401);
+  const origem = ensaio ? "rpm-ensaio" : "rpm";
   const { data: perfil } = await db.from("profiles").select("tenant_id, role, nome").eq("id", u.user.id).single();
   if (!perfil?.tenant_id || !["owner", "gerente", "atendente", "tecnico"].includes(perfil.role)) return json({ erro: "sem_acesso" }, 403);
   const dono = perfil.role === "owner";
@@ -728,11 +736,11 @@ Deno.serve(async (req) => {
   const hoje = new Date().toLocaleDateString("pt-BR", {
     weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
 
-  const { data: hist } = await db.from("lumi_conversas").select("role, conteudo")
+  const { data: hist } = ensaio ? { data: [] as any[] } : await db.from("lumi_conversas").select("role, conteudo")
     .eq("user_id", u.user.id).order("criado_em", { ascending: false }).limit(MAX_HIST);
 
   // Havia algo preparado esperando o "sim"?
-  const { data: pend } = await db.from("lumi_pendentes").select("acoes, criado_em").eq("user_id", u.user.id).maybeSingle();
+  const { data: pend } = ensaio ? { data: null as any } : await db.from("lumi_pendentes").select("acoes, criado_em").eq("user_id", u.user.id).maybeSingle();
   if (pend) await db.from("lumi_pendentes").delete().eq("user_id", u.user.id);
   const pendValido = pend && Date.now() - new Date(pend.criado_em).getTime() < 30 * 60 * 1000;
   let resultadoGravacao: unknown = null;
@@ -763,7 +771,7 @@ Deno.serve(async (req) => {
       "Não prepare de novo o mesmo cadastro. Se você tinha só oferecido fazer algo, prepare agora e pergunte 'Posso gravar?'; senão, pergunte em que mais pode ajudar." });
   }
   for (let volta = 0; volta < (resultadoGravacao ? 0 : 6); volta++) {
-    const r = await askAI(chave, mensagens, ferramentas);
+    const r = await askAI(chave, mensagens, ferramentas, false, origem);
     resposta = r.msg; erroIA = r.erro;
     if (!resposta) { falhouIA = true; break; }
     const tools = resposta.tool_calls ?? [];
@@ -788,11 +796,11 @@ Deno.serve(async (req) => {
   // A IA caiu no meio (limite da Groq): o que foi preparado pode estar pela metade
   // (ex.: serviço e cliente sem o carro e a OS). Não guarda nada pela metade.
   if (falhouIA && preparadas.length) { chamadas.push("descartou_preparo_incompleto"); preparadas.length = 0; }
-  if (preparadas.length) {
+  if (preparadas.length && !ensaio) {
     await db.from("lumi_pendentes").upsert({ user_id: u.user.id, tenant_id: tenant, acoes: preparadas, criado_em: new Date().toISOString() });
   }
   if (!resultadoGravacao && !falhouIA && (aindaQuer || !(resposta?.content ?? "").trim())) {
-    const r = await askAI(chave, mensagens, ferramentas, true);
+    const r = await askAI(chave, mensagens, ferramentas, true, origem);
     if (r.msg) resposta = r.msg; else { erroIA = r.erro; falhouIA = true; }
   }
 
@@ -816,6 +824,10 @@ Deno.serve(async (req) => {
     final = preparadas.length
       ? final.replace(/\b(gravei|cadastrei|registrei)\b/gi, "preparei") + "\n\nAinda NÃO gravei: posso gravar?"
       : "Ainda não gravei nada. Me diga de novo o que você quer cadastrar que eu preparo e te mostro antes de gravar.";
+  }
+
+  if (ensaio) {
+    return json({ resposta: final, ferramentas: chamadas, erro_ia: erroIA, enviado: false, preparou: preparadas.map((p) => p.nome) });
   }
 
   // Senha de login criado não fica guardada em lugar nenhum da conversa.
