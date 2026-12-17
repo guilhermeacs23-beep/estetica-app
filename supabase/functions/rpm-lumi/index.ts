@@ -4,6 +4,8 @@
 // v9 16/12/2026: cadastra serviço novo · responde em voz (voz nº 3) quando recebe áudio ·
 //    nunca pergunta "Posso gravar?" sem ter preparado nada · espera o limite da Groq e
 //    descarta preparo pela metade quando a IA cai no meio.
+// v10 16/12/2026 (noite): cerebro Claude Haiku via lumi-ia (reserva: Groq). A chave da
+//    Groq do Vault segue para transcrever audio (Whisper).
 //
 // Mesmo desenho da Lumi da Jessica (jc-lumi-dona): ferramentas prontas para o
 // que se pergunta todo dia + uma consulta livre para o resto, e a regra de ouro
@@ -22,6 +24,8 @@ const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const db = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 
 const MODELOS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+const LUMI_IA = "https://lpljcfvhwwpgqeyincub.supabase.co/functions/v1/lumi-ia";
+const LUMI_IA_TOKEN = "SMDDwmPsBstxqmE8T8XFF2A82bSYuG-G";
 const MAX_HIST = 6;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -605,8 +609,10 @@ async function askAI(chave: string, mensagens: any[], ferramentas: any[] | null,
   const erros: string[] = [];
   let esperou = 0;
   if (soTexto) mensagens = [...mensagens, { role: "system", content: "Agora responda à pessoa em texto, sem chamar nenhuma ferramenta." }];
-  const pedir = (corpo: unknown) => fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST", headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
+  // v10 (16/12 noite): o pedido vai para o cerebro unico das Lumis (lumi-ia, Claude
+  // Haiku, no projeto principal), que cai na Groq sozinho se o Claude falhar.
+  const pedir = (corpo: unknown) => fetch(LUMI_IA, {
+    method: "POST", headers: { "x-lumi-ia": LUMI_IA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
   }).then((r) => r.json()).catch((e) => ({ error: { message: String(e) } }));
   for (const modelo of MODELOS) {
     const corpo: Record<string, unknown> = { model: modelo, temperature: 0.2, max_tokens: 1400, messages: mensagens };
