@@ -26,11 +26,17 @@ export default async function ClienteDetalhePage({ params }: { params: Promise<{
     <div className="flex flex-col gap-6 max-w-4xl">
       <div>
         <Link href="/clientes" className="text-sm" style={{ color: "var(--text-muted)" }}>← Clientes</Link>
-        <h1 className="text-2xl font-bold mt-2" style={{ color: "var(--text)" }}>{cliente.nome}</h1>
+        <div className="flex items-center justify-between gap-3 mt-2">
+          <h1 className="text-2xl font-bold" style={{ color: "var(--text)" }}>{cliente.nome}</h1>
+          <Link href={`/clientes/${cliente.id}/editar`} className="btn btn-secondary btn-sm">✏️ Editar</Link>
+        </div>
         <div className="flex gap-4 mt-2 flex-wrap">
           {cliente.telefone && <span className="text-sm" style={{ color: "var(--text-muted)" }}>📞 {cliente.telefone}</span>}
           {cliente.email && <span className="text-sm" style={{ color: "var(--text-muted)" }}>✉️ {cliente.email}</span>}
           {cliente.cpf && <span className="text-sm" style={{ color: "var(--text-muted)" }}>🪪 {cliente.cpf}</span>}
+          {!cliente.telefone && !cliente.whatsapp && (
+            <Link href={`/clientes/${cliente.id}/editar`} className="text-sm" style={{ color: "var(--primary)" }}>+ adicionar telefone</Link>
+          )}
         </div>
       </div>
 
