@@ -82,6 +82,15 @@ export default function ServicosList({ servicos: inicial }: { servicos: any[]; t
     setServicos(p => p.map(s => s.id === id ? { ...s, ativo: !ativo } : s));
   }
 
+  async function apagar(s: any, e: React.MouseEvent) {
+    e.stopPropagation();
+    if (!confirm(`Apagar o serviço "${s.nome}"? Isso não tem volta. (As OS antigas continuam com o nome e o valor.)`)) return;
+    const r = await fetch(`/api/servicos/${s.id}`, { method: "DELETE" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error ?? "Não consegui apagar."); return; }
+    setServicos(p => p.filter(x => x.id !== s.id));
+  }
+
   function openWa(s: any, e: React.MouseEvent) {
     e.stopPropagation();
     const msg = encodeURIComponent(buildWaMsg(s));
@@ -141,6 +150,7 @@ export default function ServicosList({ servicos: inicial }: { servicos: any[]; t
                       <button onClick={e => openWa(s, e)} className="btn btn-sm btn-ghost" title="Enviar no WhatsApp">💬</button>
                       <button onClick={e => { e.stopPropagation(); openEditar(s); }} className="btn btn-sm btn-ghost">Editar</button>
                       <button onClick={e => toggleAtivo(s.id, s.ativo, e)} className="btn btn-sm btn-ghost">{s.ativo ? "Desativar" : "Ativar"}</button>
+                      <button onClick={e => apagar(s, e)} className="btn btn-sm btn-ghost" style={{ color: "var(--danger)" }} title="Apagar serviço">🗑️</button>
                     </div>
                   </td>
                 </tr>

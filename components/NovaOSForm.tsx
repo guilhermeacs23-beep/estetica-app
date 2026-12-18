@@ -42,6 +42,7 @@ export default function NovaOSForm({ tenantId, userId, clientes, servicos, forma
 
   const [formaPagamentoId, setFormaPagamentoId] = useState("");
   const [desconto, setDesconto] = useState("");
+  const [descTipo, setDescTipo] = useState<"R$" | "%">("R$");
 
   async function buscarVeiculos(cId: string) {
     const res = await fetch(`/api/veiculos?clienteId=${cId}`);
@@ -55,7 +56,8 @@ export default function NovaOSForm({ tenantId, userId, clientes, servicos, forma
   }
 
   const totalServicos = itensOS.reduce((a, i) => a + i.preco, 0);
-  const descontoNum = parseFloat(desconto) || 0;
+  const descontoDigitado = parseFloat(String(desconto).replace(",", ".")) || 0;
+  const descontoNum = Math.min(totalServicos, descTipo === "%" ? Math.round(totalServicos * descontoDigitado) / 100 : descontoDigitado);
   const valorFinal = Math.max(0, totalServicos - descontoNum);
 
   // Mesma regra que decide se a tela mostra os campos de veículo novo. Antes o
@@ -248,8 +250,13 @@ export default function NovaOSForm({ tenantId, userId, clientes, servicos, forma
             </select>
           </div>
           <div className="field">
-            <label className="label">Desconto (R$)</label>
-            <input className="input" type="number" value={desconto} onChange={e => setDesconto(e.target.value)} placeholder="0,00" min="0" />
+            <label className="label">Desconto</label>
+            <div className="flex gap-2">
+              <input className="input" inputMode="decimal" value={desconto} onChange={e => setDesconto(e.target.value)} placeholder={descTipo === "%" ? "ex.: 10" : "0,00"} />
+              {(["R$", "%"] as const).map(t => (
+                <button key={t} type="button" className={`btn btn-sm ${descTipo === t ? "btn-primary" : "btn-secondary"}`} onClick={() => setDescTipo(t)}>{t}</button>
+              ))}
+            </div>
           </div>
           <div className="card" style={{ background: "var(--bg)" }}>
             <div className="flex justify-between text-sm mb-2"><span style={{ color: "var(--text-muted)" }}>Subtotal</span><span style={{ color: "var(--text)" }}>R$ {totalServicos.toFixed(2).replace(".", ",")}</span></div>

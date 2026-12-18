@@ -17,11 +17,13 @@ export default function OSEditarForm({ os, servicos, formas, funcionarios }: any
   const [obs, setObs] = useState(os.observacoes ?? "");
   const [formaId, setFormaId] = useState(os.forma_pagamento_id ?? "");
   const [desconto, setDesconto] = useState(String(os.desconto ?? 0));
+  const [descTipo, setDescTipo] = useState<"R$" | "%">("R$");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
   const total = itens.reduce((s, i) => s + num(i.preco), 0);
-  const final = Math.max(0, total - Math.min(total, num(desconto)));
+  const descValor = Math.min(total, descTipo === "%" ? Math.round(total * num(desconto)) / 100 : num(desconto));
+  const final = Math.max(0, total - descValor);
   const muda = (k: number, campo: keyof Item, v: string) => setItens(itens.map((it, i) => (i === k ? { ...it, [campo]: v } : it)));
   function adicionar(id: string) {
     const s = servicos.find((x: any) => x.id === id); if (!s) return;
@@ -34,7 +36,7 @@ export default function OSEditarForm({ os, servicos, formas, funcionarios }: any
     setSalvando(true);
     const r = await fetch(`/api/ordens-servico/${os.id}`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itens: itens.map((i) => ({ ...i, preco: num(i.preco) })), dataEntrada, horaEntrada, observacoes: obs, formaPagamentoId: formaId, desconto: num(desconto) }),
+      body: JSON.stringify({ itens: itens.map((i) => ({ ...i, preco: num(i.preco) })), dataEntrada, horaEntrada, observacoes: obs, formaPagamentoId: formaId, desconto: descValor }),
     });
     const j = await r.json().catch(() => ({}));
     setSalvando(false);
@@ -78,12 +80,18 @@ export default function OSEditarForm({ os, servicos, formas, funcionarios }: any
             <option value="">—</option>
             {formas.map((f: any) => <option key={f.id} value={f.id}>{f.nome}</option>)}
           </select></div>
-        <div><label className="label">Desconto (R$)</label><input className="input" inputMode="decimal" value={desconto} onChange={(e) => setDesconto(e.target.value)} /></div>
+        <div><label className="label">Desconto</label>
+          <div className="flex gap-2">
+            <input className="input" inputMode="decimal" value={desconto} onChange={(e) => setDesconto(e.target.value)} placeholder={descTipo === "%" ? "ex.: 10" : "0,00"} />
+            {(["R$", "%"] as const).map((t) => (
+              <button key={t} type="button" className={`btn btn-sm ${descTipo === t ? "btn-primary" : "btn-secondary"}`} onClick={() => setDescTipo(t)}>{t}</button>
+            ))}
+          </div></div>
         <div style={{ gridColumn: "1 / -1" }}><label className="label">Observações</label><textarea className="input" rows={3} value={obs} onChange={(e) => setObs(e.target.value)} /></div>
       </div>
 
       <div className="card flex items-center justify-between">
-        <div className="text-sm" style={{ color: "var(--text-muted)" }}>Subtotal {brl(total)}{num(desconto) > 0 ? ` · desconto ${brl(Math.min(total, num(desconto)))}` : ""}</div>
+        <div className="text-sm" style={{ color: "var(--text-muted)" }}>Subtotal {brl(total)}{descValor > 0 ? ` · desconto ${brl(descValor)}` : ""}</div>
         <div className="text-xl font-bold" style={{ color: "var(--primary)" }}>{brl(final)}</div>
       </div>
 

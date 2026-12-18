@@ -42,12 +42,8 @@ export default function ClienteEditarForm({ cliente }: { cliente: { id: string }
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="field">
-              <label className="label">Telefone</label>
-              <input className="input" inputMode="tel" value={form.telefone} onChange={(e) => set("telefone", e.target.value)} placeholder="(41) 99999-0000" />
-            </div>
-            <div className="field">
-              <label className="label">WhatsApp</label>
-              <input className="input" inputMode="tel" value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} placeholder="(41) 99999-0000" />
+              <label className="label">Telefone / WhatsApp</label>
+              <input className="input" inputMode="tel" value={form.whatsapp || form.telefone} onChange={(e) => { set("whatsapp", e.target.value); set("telefone", e.target.value); }} placeholder="(41) 99999-0000" />
             </div>
             <div className="field">
               <label className="label">E-mail</label>

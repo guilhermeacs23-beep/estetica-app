@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import Link from "next/link";
+import ApagarBotao from "@/components/ApagarBotao";
 import { notFound } from "next/navigation";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -29,6 +30,7 @@ export default async function ClienteDetalhePage({ params }: { params: Promise<{
         <div className="flex items-center justify-between gap-3 mt-2">
           <h1 className="text-2xl font-bold" style={{ color: "var(--text)" }}>{cliente.nome}</h1>
           <Link href={`/clientes/${cliente.id}/editar`} className="btn btn-secondary btn-sm">✏️ Editar</Link>
+          <ApagarBotao url={`/api/clientes/${cliente.id}`} nome={cliente.nome} depois="/clientes" />
         </div>
         <div className="flex gap-4 mt-2 flex-wrap">
           {cliente.telefone && <span className="text-sm" style={{ color: "var(--text-muted)" }}>📞 {cliente.telefone}</span>}
