@@ -26,12 +26,13 @@ function startOfWeek(d: Date) { const r = new Date(d); r.setDate(r.getDate() - r
 function startOfMonth(d: Date) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 function endOfMonth(d: Date) { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
 
-function EventChip({ ev, compact }: { ev: Event; compact?: boolean }) {
+function EventChip({ ev, compact, mes }: { ev: Event; compact?: boolean; mes?: boolean }) {
   const router = useRouter();
   const color = STATUS_COLOR[ev.status] ?? "#888";
   return (
     <button
-      onClick={() => router.push(`/ordens-de-servico/${ev.id}`)}
+      className={mes ? "chip-mes" : undefined}
+      onClick={(e) => { e.stopPropagation(); router.push(`/ordens-de-servico/${ev.id}`); }}
       title={`${ev.nome} · ${ev.veiculo} · ${STATUS_LABEL[ev.status] ?? ev.status}`}
       style={{
         display: "flex", alignItems: "center", gap: 4,
@@ -46,7 +47,7 @@ function EventChip({ ev, compact }: { ev: Event; compact?: boolean }) {
       {ev.hora && (
         <span style={{ fontSize: 10, fontWeight: 700, color, flexShrink: 0 }}>{ev.hora.slice(0,5)}</span>
       )}
-      <span style={{ fontSize: 11, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span className="chip-nome" style={{ fontSize: 11, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {ev.nome.split(" ")[0]}
       </span>
     </button>
@@ -130,12 +131,12 @@ export default function DashboardCalendar() {
 
     return (
       <div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 0, borderBottom: "1px solid var(--border)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 0, borderBottom: "1px solid var(--border)" }}>
           {DIAS_SEMANA.map(d => (
             <div key={d} style={{ textAlign: "center", padding: "6px 0", fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>{d}</div>
           ))}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 0 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 0 }}>
           {days.map((day, i) => {
             const isThisMonth = day.getMonth() === cursor.getMonth();
             const isToday = isoDate(day) === hoje;
@@ -145,7 +146,7 @@ export default function DashboardCalendar() {
                 key={i}
                 onClick={() => { setCursor(day); setView("dia"); }}
                 style={{
-                  minHeight: 80, padding: 4, cursor: "pointer",
+                  minHeight: 80, padding: 4, cursor: "pointer", minWidth: 0, overflow: "hidden",
                   borderRight: i % 7 !== 6 ? "1px solid var(--border)" : "none",
                   borderBottom: "1px solid var(--border)",
                   background: isToday ? "rgba(196,30,58,0.06)" : "transparent",
@@ -161,7 +162,7 @@ export default function DashboardCalendar() {
                 }}>
                   {day.getDate()}
                 </div>
-                {evs.slice(0, 3).map(ev => <EventChip key={ev.id} ev={ev} compact />)}
+                {evs.slice(0, 3).map(ev => <EventChip key={ev.id} ev={ev} compact mes />)}
                 {evs.length > 3 && (
                   <span style={{ fontSize: 10, color: "var(--text-muted)" }}>+{evs.length - 3} mais</span>
                 )}
@@ -180,7 +181,7 @@ export default function DashboardCalendar() {
     return (
       <div style={{ overflowX: "auto" }}>
         {/* Header dias */}
-        <div style={{ display: "grid", gridTemplateColumns: "50px repeat(7,1fr)", gap: 0, borderBottom: "1px solid var(--border)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "50px repeat(7,minmax(0,1fr))", gap: 0, borderBottom: "1px solid var(--border)" }}>
           <div />
           {days.map((d, i) => {
             const isToday = isoDate(d) === hoje;
@@ -201,7 +202,7 @@ export default function DashboardCalendar() {
           })}
         </div>
         {/* All-day events */}
-        <div style={{ display: "grid", gridTemplateColumns: "50px repeat(7,1fr)", gap: 0, borderBottom: "1px solid var(--border)", minHeight: 36 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "50px repeat(7,minmax(0,1fr))", gap: 0, borderBottom: "1px solid var(--border)", minHeight: 36 }}>
           <div style={{ fontSize: 10, color: "var(--text-muted)", padding: "4px 2px", textAlign: "right" }}>dia</div>
           {days.map((d, i) => (
             <div key={i} style={{ padding: 2, borderLeft: "1px solid var(--border)" }}>
@@ -211,7 +212,7 @@ export default function DashboardCalendar() {
         </div>
         {/* Hourly rows 7h–21h */}
         {Array.from({ length: 15 }, (_, h) => h + 7).map(h => (
-          <div key={h} style={{ display: "grid", gridTemplateColumns: "50px repeat(7,1fr)", gap: 0, minHeight: 48, borderBottom: "1px solid var(--border)" }}>
+          <div key={h} style={{ display: "grid", gridTemplateColumns: "50px repeat(7,minmax(0,1fr))", gap: 0, minHeight: 48, borderBottom: "1px solid var(--border)" }}>
             <div style={{ fontSize: 10, color: "var(--text-muted)", padding: "2px 4px 0 0", textAlign: "right", lineHeight: 1.2 }}>{String(h).padStart(2,"0")}:00</div>
             {days.map((d, i) => {
               const slotEvs = eventsFor(d).filter(e => e.hora && parseInt(e.hora.split(":")[0]) === h);
