@@ -47,7 +47,6 @@ function IconChatbot()   { return <svg width="32" height="32" viewBox="0 0 24 24
 function IconGlobe()     { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> }
 function IconWhatsApp()  { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> }
 function IconKey()       { return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2"/><path d="m16 7 3 3"/><path d="m19 4 2 2"/></svg> }
-function IconLock()      { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> }
 
 const MODULOS_ATIVOS = [
   { href: "/ordens-de-servico", label: "ORDENS DE\nSERVIÇO", icon: <IconWrench /> },
@@ -67,15 +66,6 @@ const MODULOS_ATIVOS = [
   { href: "/whatsapp", label: "WHATSAPP",  icon: <IconWhatsApp /> },
 ];
 
-const MODULOS_EM_BREVE = [
-  { label: "ORÇAMENTOS",        icon: <IconReceipt />,   novo: false },
-  { label: "CONTROLE DE\nCAIXA", icon: <IconCash />,    novo: false },
-  { label: "COMISSÕES",         icon: <IconPercent />,   novo: true  },
-  { label: "FIDELIDADE",        icon: <IconStar />,      novo: true  },
-  { label: "CHATBOT",           icon: <IconChatbot />,   novo: true  },
-  { label: "SITE PRÓPRIO",      icon: <IconGlobe />,     novo: true  },
-  { label: "AUTOMAÇÃO\nWHATSAPP", icon: <IconWhatsApp />, novo: true },
-];
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -88,12 +78,14 @@ export default async function DashboardPage() {
     .eq("tenant_id", profile?.tenant_id ?? "");
   const fmt = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-  // Conversão WhatsApp -> OS por semana (coorte da semana em que a conversa começou).
-  const { data: conv } = await supabaseAdmin.rpc("conversao_semanal", { p_tenant: profile?.tenant_id, p_semanas: 2 });
-  const semAtual = (conv as any)?.semanas?.[0];
-  const semAnt = (conv as any)?.semanas?.[1];
-  const pct = (v: number | null | undefined) => v == null ? "—" : `${String(v).replace(".", ",")}%`;
-  const dm = (iso?: string) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
+  // Próximos atendimentos (18/12, como no Studio J.C): OS de hoje em diante que ainda não saíram
+  const hojeBR = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const { data: proximos } = await supabaseAdmin.from("ordens_servico")
+    .select("id, numero, status, data_entrada, hora_entrada, clientes(nome), veiculos(placa, modelo), os_servicos(nome)")
+    .eq("tenant_id", profile?.tenant_id ?? "").gte("data_entrada", hojeBR)
+    .in("status", ["aguardando", "aceito", "em_atendimento"])
+    .order("data_entrada").order("hora_entrada").limit(8);
+  const COR_STATUS: Record<string, string> = { aguardando: "#E0A82E", aceito: "#2ea8ff", em_atendimento: "#E8762C" };
 
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
@@ -119,13 +111,6 @@ export default async function DashboardPage() {
             <span className="kpi-value">{k.value}</span>
           </div>
         ))}
-        <div className="kpi-card" style={{ borderLeft: "3px solid #2ea8ff" }} title={semAtual ? `Semana anterior: ${pct(semAnt?.taxa_conversao_pct)} · OS sem conversa no WhatsApp: ${semAtual.os_sem_origem_whatsapp}` : undefined}>
-          <span className="kpi-label">WhatsApp → OS{semAtual ? ` · sem. ${dm(semAtual.semana_inicio)}` : ""}</span>
-          <span className="kpi-value" style={{ color: "#2ea8ff" }}>{semAtual ? pct(semAtual.taxa_conversao_pct) : "—"}</span>
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-            {semAtual ? `${semAtual.conversas_novas} conversas · ${semAtual.conversas_convertidas} viraram OS` : "sem dados ainda"}
-          </span>
-        </div>
       </div>
 
       {/* KPIs — linha 2: base de dados */}
@@ -174,19 +159,32 @@ export default async function DashboardPage() {
       {/* Agenda mini-calendário */}
       <DashboardCalendar />
 
-      {/* Em breve — cards cinza com cadeado */}
-      <div>
-        <p className="text-xs font-semibold mb-3 uppercase tracking-widest" style={{ color: "var(--text-subtle)" }}>Em breve</p>
-        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-          {MODULOS_EM_BREVE.map(m => (
-            <div key={m.label} className="modulo-card modulo-locked">
-              {m.novo && <span className="modulo-new-badge">NEW</span>}
-              <div className="modulo-icon modulo-lock-icon"><IconLock /></div>
-              <div className="modulo-icon modulo-icon-locked">{m.icon}</div>
-              <span className="modulo-label modulo-label-locked">{m.label}</span>
-            </div>
-          ))}
+      {/* Próximos atendimentos */}
+      <div className="card" style={{ padding: "16px 16px 8px" }}>
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--text-muted)" }}>Próximos atendimentos</p>
+          <Link href="/agenda" className="text-xs" style={{ color: "var(--primary)" }}>Ver agenda →</Link>
         </div>
+        {!proximos?.length ? (
+          <p className="text-sm py-6 text-center" style={{ color: "var(--text-muted)" }}>Nenhum atendimento marcado daqui pra frente.</p>
+        ) : (
+          <div className="flex flex-col gap-2 mb-2">
+            {proximos.map((o: any) => (
+              <Link key={o.id} href={`/ordens-de-servico/${o.id}`} className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
+                style={{ borderColor: o.data_entrada === hojeBR ? "var(--primary)" : "var(--border)", background: "var(--bg-card)", textDecoration: "none" }}>
+                <div className="text-center flex-shrink-0" style={{ width: 58, borderRight: "1px solid var(--border)", paddingRight: 10 }}>
+                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>{o.data_entrada === hojeBR ? "Hoje" : `${o.data_entrada.slice(8, 10)}/${o.data_entrada.slice(5, 7)}`}</p>
+                  <p className="text-lg font-semibold" style={{ color: COR_STATUS[o.status] ?? "var(--primary)" }}>{o.hora_entrada ? String(o.hora_entrada).slice(0, 5) : "--:--"}</p>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold truncate" style={{ color: "var(--text)" }}>{o.clientes?.nome ?? "Cliente"} <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>· {o.veiculos?.modelo} {o.veiculos?.placa}</span></p>
+                  <p className="text-sm truncate" style={{ color: "var(--text-muted)" }}>{(o.os_servicos ?? []).map((x: any) => x.nome).join(" + ") || `OS #${o.numero}`}</p>
+                </div>
+                <span style={{ color: "var(--text-muted)" }}>›</span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

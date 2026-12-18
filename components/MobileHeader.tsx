@@ -34,7 +34,7 @@ export default function MobileHeader() {
         >
           R
         </div>
-        <span className="font-semibold text-sm" style={{ color: "var(--text)" }}>
+        <span className="font-semibold text-sm hidden sm:inline" style={{ color: "var(--text)" }}>
           Studio RPM
         </span>
       </Link>

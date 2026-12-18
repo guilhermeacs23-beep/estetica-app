@@ -15,7 +15,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabaseAdmin.from("profiles").select("tenant_id").eq("id", user!.id).single();
 
-  const hoje = params.data ?? new Date().toISOString().split("T")[0];
+  const hoje = params.data ?? new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   const { data: ordens } = await supabaseAdmin.from("ordens_servico")
     .select("id, numero, status, hora_entrada, clientes(nome), veiculos(placa, modelo, cor), os_servicos(nome)")
@@ -27,7 +27,8 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const nextDay = new Date(hoje + "T12:00");
   nextDay.setDate(nextDay.getDate() + 1);
 
-  const dataBR = new Date(hoje + "T12:00").toLocaleDateString("pt-BR", { weekday:"long", day:"numeric", month:"long" });
+  const dataBR0 = new Date(hoje + "T12:00").toLocaleDateString("pt-BR", { weekday:"long", day:"numeric", month:"long" });
+  const dataBR = dataBR0[0].toUpperCase() + dataBR0.slice(1);
   const isHoje = hoje === new Date().toISOString().split("T")[0];
 
   return (
@@ -35,7 +36,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold" style={{ color: "var(--text)" }}>Agenda</h1>
-          <p className="text-sm mt-1 capitalize" style={{ color: "var(--text-muted)" }}>
+          <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
             {isHoje ? "Hoje — " : ""}{dataBR}
           </p>
         </div>
@@ -77,7 +78,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
                 className="card flex items-center gap-4 hover:opacity-90 transition-opacity"
                 style={{ borderLeft: `4px solid ${cor}`, padding: "14px 18px" }}>
                 <div className="text-center flex-shrink-0" style={{ minWidth: 52 }}>
-                  <p className="text-base font-bold" style={{ color: cor }}>{o.hora_entrada ?? "00:00"}</p>
+                  <p className="text-base font-bold" style={{ color: cor }}>{o.hora_entrada ? String(o.hora_entrada).slice(0, 5) : "--:--"}</p>
                   <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>OS #{o.numero}</p>
                 </div>
                 <div style={{ width: 1, height: 40, background: "var(--border)", flexShrink: 0 }} />

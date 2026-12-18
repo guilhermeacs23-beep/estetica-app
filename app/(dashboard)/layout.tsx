@@ -29,7 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {!onboardingOk && profile?.role === "owner" && <OnboardingWizard tenantId={profile.tenant_id} />}
       <SidebarClient profile={profile} logoUrl={null} nomeLoja={nomeLoja} />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-14 flex items-center justify-between px-6 border-b"
+        <header className="h-14 flex items-center justify-between px-3 md:px-6 border-b"
           style={{ borderColor: "var(--border)", background: "var(--bg-sidebar)" }}>
 
           <MobileHeader />

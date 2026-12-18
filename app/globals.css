@@ -516,8 +516,8 @@ tbody tr:hover { background: rgba(255,255,255,0.02); }
 /* Página inicial: linha de KPIs (OS hoje/mês estreitos, conversão do WhatsApp ao lado) */
 .kpi-linha{display:grid;gap:.75rem;grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:1024px){
-  .kpi-linha{grid-template-columns:.7fr .7fr 1.4fr}
-  .kpi-linha.dono{grid-template-columns:.7fr .7fr 1.3fr 1.1fr 1.3fr}
+  .kpi-linha{grid-template-columns:1fr 1fr}
+  .kpi-linha.dono{grid-template-columns:.7fr .7fr 1.3fr 1.1fr}
 }
 
 /* Celular (18/12): números grandes cabem no card; agenda do mês só com o horário, como na do Studio J.C */
