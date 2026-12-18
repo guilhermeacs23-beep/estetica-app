@@ -1,4 +1,4 @@
-const CACHE = "studio-rpm-v3";
+const CACHE = "studio-rpm-v4";
 const STATIC = ["/", "/tecnico", "/manifest.json"];
 
 self.addEventListener("install", e => {

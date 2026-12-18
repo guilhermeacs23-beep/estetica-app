@@ -13,6 +13,7 @@ export default async function TecnicoLayout({ children }: { children: React.Reac
           <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold" style={{ background: "var(--primary)" }}>R</div>
           <span className="font-semibold text-sm" style={{ color: "var(--text)" }}>Studio RPM · Técnico</span>
         </div>
+        <a href="/dashboard" className="ml-auto text-xs font-semibold px-3 py-2 rounded-lg" style={{ background: "var(--primary)", color: "#fff" }}>← Painel</a>
       </header>
       <main className="flex-1">{children}</main>
       {/* Bottom nav */}
@@ -20,7 +21,7 @@ export default async function TecnicoLayout({ children }: { children: React.Reac
         {[
           { href: "/tecnico", label: "OS do Dia", icon: "🔧" },
           { href: "/tecnico/finalizar", label: "Finalizar", icon: "✅" },
-          { href: "/dashboard", label: "Desktop", icon: "🖥️" },
+          { href: "/dashboard", label: "Painel", icon: "🖥️" },
         ].map(item => (
           <a key={item.href} href={item.href} className="flex-1 flex flex-col items-center gap-1 py-2">
             <span className="text-xl">{item.icon}</span>
