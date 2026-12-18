@@ -46,6 +46,14 @@ export default function SidebarClient({ profile, logoUrl, nomeLoja }: {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  // Celular (18/12): o menu abre como gaveta pelo botão ☰ do topo e fecha ao tocar fora ou escolher uma tela
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    const abrir = () => setAberto(true);
+    window.addEventListener("abrir-menu", abrir);
+    return () => window.removeEventListener("abrir-menu", abrir);
+  }, []);
+  useEffect(() => { setAberto(false); }, [pathname]);
   const [isDark, setIsDark] = useState(true);
 
   useEffect(() => {
@@ -67,13 +75,15 @@ export default function SidebarClient({ profile, logoUrl, nomeLoja }: {
   }
 
   return (
+    <>
+    {aberto && <div className="md:hidden fixed inset-0 z-40" style={{ background: "rgba(0,0,0,.45)" }} onClick={() => setAberto(false)} />}
     <aside
-      className="hidden md:flex flex-col border-r transition-all duration-200"
-      style={{ width: collapsed ? 60 : 220, minWidth: collapsed ? 60 : 220,
+      className={`${aberto ? "flex fixed inset-y-0 left-0 z-50 shadow-2xl" : "hidden"} md:flex md:static flex-col border-r transition-all duration-200`}
+      style={{ width: aberto ? 260 : collapsed ? 60 : 220, minWidth: aberto ? 260 : collapsed ? 60 : 220,
         background: "var(--bg-sidebar)", borderColor: "var(--border)" }}
     >
       <div className="h-14 flex items-center border-b" style={{ borderColor: "var(--border)" }}>
-        {collapsed ? (
+        {collapsed && !aberto ? (
           /* Recolhida: área inteira clicável para expandir */
           <button onClick={() => setCollapsed(false)}
             style={{ width:"100%", height:"100%", display:"flex", alignItems:"center",
@@ -91,12 +101,12 @@ export default function SidebarClient({ profile, logoUrl, nomeLoja }: {
               <Image src={logoSrc} alt="Valora" width={148} height={40}
                 style={{ height:36, width:"auto", objectFit:"contain", maxWidth:148 }} priority />
             </Link>
-            <button onClick={() => setCollapsed(true)}
+            <button onClick={() => (aberto ? setAberto(false) : setCollapsed(true))}
               style={{ width:36, height:36, display:"flex", alignItems:"center", justifyContent:"center",
                 background:"none", border:"none", cursor:"pointer", flexShrink:0, marginRight:6,
                 borderRadius:8, color:"var(--text-muted)", fontSize:16, fontWeight:700 }}
-              title="Recolher menu">
-              ‹
+              title={aberto ? "Fechar menu" : "Recolher menu"}>
+              {aberto ? "✕" : "‹"}
             </button>
           </>
         )}
@@ -116,7 +126,7 @@ export default function SidebarClient({ profile, logoUrl, nomeLoja }: {
           return true;
         }).map((item, i) => {
           if ("section" in item) {
-            if (collapsed) return <div key={i} style={{ height:1, background:"var(--border)", margin:"6px 4px" }} />;
+            if (collapsed && !aberto) return <div key={i} style={{ height:1, background:"var(--border)", margin:"6px 4px" }} />;
             return (
               <div key={i} style={{ fontSize:9, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase",
                 color:"var(--text-muted)", padding:"10px 6px 3px", opacity:0.55 }}>
@@ -130,28 +140,29 @@ export default function SidebarClient({ profile, logoUrl, nomeLoja }: {
           const active = pathname === it.href || (!isExact && pathname.startsWith(it.href));
           return (
             <Link key={it.href + i} href={it.href} target={it.newTab ? "_blank" : undefined}
-              className={"sidebar-link" + (active ? " active" : "")} title={collapsed ? it.label : undefined}>
+              className={"sidebar-link" + (active ? " active" : "")} title={collapsed && !aberto ? it.label : undefined}>
               <span className="w-5 h-5 rounded text-xs flex items-center justify-center font-bold flex-shrink-0"
                 style={{ background: active ? "var(--primary)" : "var(--surface)", color: active ? "white" : "var(--text-muted)" }}>
                 {it.icon}
               </span>
-              {!collapsed && <span style={{ fontSize:13 }}>{it.label}</span>}
+              {!(collapsed && !aberto) && <span style={{ fontSize:13 }}>{it.label}</span>}
             </Link>
           );
         })}
       </nav>
 
       <div className="border-t p-3" style={{ borderColor:"var(--border)" }}>
-        {!collapsed && (
+        {!(collapsed && !aberto) && (
           <p className="text-xs mb-2 truncate" style={{ color:"var(--text-muted)" }}>
             {(profile?.tenants as Record<string, unknown>)?.nome as string}
           </p>
         )}
         <button onClick={handleLogout} className="sidebar-link w-full" style={{ color:"var(--danger)" }}>
           <span style={{ fontSize:13 }}>X</span>
-          {!collapsed && <span>Sair</span>}
+          {!(collapsed && !aberto) && <span>Sair</span>}
         </button>
       </div>
     </aside>
+    </>
   );
 }

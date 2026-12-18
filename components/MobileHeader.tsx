@@ -9,6 +9,14 @@ export default function MobileHeader() {
 
   return (
     <div className="flex items-center gap-2 md:hidden">
+      <button
+        onClick={() => window.dispatchEvent(new Event("abrir-menu"))}
+        className="flex items-center justify-center w-9 h-9 rounded-lg text-lg"
+        style={{ color: "var(--text)", background: "var(--bg-card)" }}
+        aria-label="Abrir menu"
+      >
+        ☰
+      </button>
       {!isHome && (
         <button
           onClick={() => router.back()}
