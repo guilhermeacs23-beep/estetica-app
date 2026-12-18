@@ -114,10 +114,8 @@ export default async function DashboardPage() {
       </div>
 
       {/* KPIs — linha 2: base de dados */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         {[
-          { label: "Clientes cadastrados", value: String(kpis.totalClientes),  icon: "👤" },
-          { label: "Veículos cadastrados", value: String(kpis.veiculosMes),     icon: "🚗" },
           { label: "Serviços ativos",      value: String(kpis.totalServicos),   icon: "⚙️" },
           { label: "Orçamentos no mês",    value: String(kpis.orcamentosMes),   icon: "📄" },
         ].map(k => (
