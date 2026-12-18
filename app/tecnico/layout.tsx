@@ -10,7 +10,6 @@ export default async function TecnicoLayout({ children }: { children: React.Reac
     <div className="min-h-screen flex flex-col pb-20" style={{ background: "var(--bg)" }}>
       <header className="sticky top-0 z-10 h-14 flex items-center px-4 border-b" style={{ background: "var(--bg-sidebar)", borderColor: "var(--border)" }}>
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold" style={{ background: "var(--primary)" }}>R</div>
           <span className="font-semibold text-sm" style={{ color: "var(--text)" }}>Studio RPM · Técnico</span>
         </div>
         <a href="/dashboard" className="ml-auto text-xs font-semibold px-3 py-2 rounded-lg" style={{ background: "var(--primary)", color: "#fff" }}>← Painel</a>
