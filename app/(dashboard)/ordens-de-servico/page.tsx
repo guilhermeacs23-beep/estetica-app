@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import Link from "next/link";
+import OSTabela from "@/components/OSTabela";
 
 const STATUS_LABEL: Record<string, string> = {
   aguardando: "Aguardando", aceito: "Aceito", em_atendimento: "Em Atendimento",
@@ -17,7 +18,7 @@ export default async function OSListPage({ searchParams }: { searchParams: Promi
     .select("id, numero, status, data_entrada, hora_entrada, valor_final, clientes(nome), veiculos(placa, modelo, cor)")
     .eq("tenant_id", profile!.tenant_id)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(500);
 
   if (params.status) query = query.eq("status", params.status);
 
@@ -46,35 +47,7 @@ export default async function OSListPage({ searchParams }: { searchParams: Promi
         ))}
       </div>
 
-      {/* Tabela */}
-      <div className="table-wrapper">
-        <table>
-          <thead><tr>
-            <th>Nº</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Horário</th><th>Valor</th><th>Status</th><th></th>
-          </tr></thead>
-          <tbody>
-            {!ordens?.length ? (
-              <tr><td colSpan={8} className="text-center py-12" style={{ color: "var(--text-muted)" }}>
-                Nenhuma ordem de serviço encontrada.
-              </td></tr>
-            ) : ordens.map((os: any) => (
-              <tr key={os.id}>
-                <td><Link href={`/ordens-de-servico/${os.id}`} style={{ color: "var(--primary)" }} className="font-semibold">#{os.numero}</Link></td>
-                <td style={{ color: "var(--text)" }}>{os.clientes?.nome ?? "-"}</td>
-                <td>
-                  <span className="font-medium" style={{ color: "var(--text)" }}>{os.veiculos?.placa}</span>
-                  <span className="ml-2 text-xs" style={{ color: "var(--text-muted)" }}>{os.veiculos?.modelo}</span>
-                </td>
-                <td style={{ color: "var(--text-muted)" }}>{new Date(os.data_entrada + "T00:00").toLocaleDateString("pt-BR")}</td>
-                <td style={{ color: "var(--text-muted)" }}>{os.hora_entrada ?? "-"}</td>
-                <td style={{ color: "var(--text)" }}>{os.valor_final ? `R$ ${os.valor_final.toFixed(2).replace(".", ",")}` : "-"}</td>
-                <td><span className={`badge badge-${os.status.replace("_", "-")}`}>{STATUS_LABEL[os.status]}</span></td>
-                <td><Link href={`/ordens-de-servico/${os.id}`} className="btn btn-sm btn-ghost">Ver →</Link></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <OSTabela ordens={ordens ?? []} />
     </div>
   );
 }

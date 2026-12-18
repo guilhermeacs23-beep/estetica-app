@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useOrdenacao, Th } from "@/lib/ordenar";
 
 const so = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -17,6 +18,12 @@ export default function ClientesTabela({ clientes }: { clientes: any[] }) {
         || vs.some((v: any) => so(v.placa ?? "").replace(/[^a-z0-9]/g, "").includes(t.replace(/[^a-z0-9]/g, "")) || so(v.modelo ?? "").includes(t));
     });
   }, [q, clientes]);
+  const { ordenada, ordem, clicar } = useOrdenacao(lista, (c: any, col: string) => {
+    const v = Array.isArray(c.veiculos) ? c.veiculos[0] : c.veiculos;
+    return col === "nome" ? c.nome : col === "tel" ? (c.telefone ?? c.whatsapp ?? "") : col === "email" ? c.email
+      : col === "end" ? [c.endereco, c.cidade].filter(Boolean).join(" ") : col === "placa" ? (v?.placa ?? "") : c.created_at;
+  }, { col: "nome", asc: true });
+  const p = { ordem, clicar };
   return (
     <>
       <input className="input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍  Buscar por nome, telefone ou placa…" style={{ maxWidth: 480 }} />
@@ -25,12 +32,12 @@ export default function ClientesTabela({ clientes }: { clientes: any[] }) {
         <table style={{ minWidth: 900 }}>
           <thead>
             <tr>
-              <th>Nome</th>
-              <th>Telefone</th>
-              <th>E-mail</th>
-              <th>Endereco</th>
-              <th>Veiculo / Placa</th>
-              <th>Cadastrado em</th>
+              <Th col="nome" {...p}>Nome</Th>
+              <Th col="tel" {...p}>Telefone</Th>
+              <Th col="email" {...p}>E-mail</Th>
+              <Th col="end" {...p}>Endereco</Th>
+              <Th col="placa" {...p}>Veiculo / Placa</Th>
+              <Th col="criado" {...p}>Cadastrado em</Th>
               <th></th>
             </tr>
           </thead>
@@ -40,7 +47,7 @@ export default function ClientesTabela({ clientes }: { clientes: any[] }) {
                 {q ? "Nenhum cliente encontrado." : "Nenhum cliente ainda."}{" "}
                 <Link href="/importar" style={{ color: "var(--primary)" }}>Importar via XLSX</Link>
               </td></tr>
-            ) : lista.map((c: any) => {
+            ) : ordenada.map((c: any) => {
               const v = Array.isArray(c.veiculos) ? c.veiculos[0] : c.veiculos;
               const veiculo = v ? `${v.modelo ?? ""}${v.ano ? ` ${v.ano}` : ""}${v.cor ? ` (${v.cor})` : ""}` : null;
               const endereco = [c.endereco, c.cidade, c.estado].filter(Boolean).join(", ") || null;
