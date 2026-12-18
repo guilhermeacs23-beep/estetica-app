@@ -104,8 +104,8 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      {/* KPIs — linha 1: financeiro/OS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* KPIs — linha 1: OS (dados curtos, cards estreitos), financeiro e conversão do WhatsApp */}
+      <div className={`kpi-linha${dono ? " dono" : ""}`}>
         {[
           { label: "OS Hoje",         value: String(kpis.osHoje) },
           { label: "OS no Mês",       value: String(kpis.osMes) },
@@ -119,27 +119,14 @@ export default async function DashboardPage() {
             <span className="kpi-value">{k.value}</span>
           </div>
         ))}
-      </div>
-
-      {/* Conversão da semana: WhatsApp -> OS — caixinha discreta, só o detalhe em azul */}
-      {semAtual && (
-        <div className="kpi-card" style={{ borderLeft: "3px solid #2ea8ff", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 24px" }}>
-          <div>
-            <span className="kpi-label">Conversão WhatsApp → OS · semana {dm(semAtual.semana_inicio)}</span>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-              <span className="kpi-value" style={{ color: "#2ea8ff" }}>{pct(semAtual.taxa_conversao_pct)}</span>
-              <span className="text-sm" style={{ color: "var(--text-muted)" }}>
-                {semAtual.conversas_novas} conversas · {semAtual.conversas_convertidas} viraram OS
-              </span>
-            </div>
-          </div>
-          <div className="text-xs" style={{ color: "var(--text-muted)", lineHeight: 1.6 }}>
-            Semana anterior: <strong style={{ color: "var(--text)" }}>{pct(semAnt?.taxa_conversao_pct)}</strong>
-            {semAnt?.os_semanas_seguintes ? ` (+${semAnt.os_semanas_seguintes} OS depois)` : ""}
-            <br />OS sem conversa no WhatsApp: <strong style={{ color: "var(--text)" }}>{semAtual.os_sem_origem_whatsapp}</strong>
-          </div>
+        <div className="kpi-card" style={{ borderLeft: "3px solid #2ea8ff" }} title={semAtual ? `Semana anterior: ${pct(semAnt?.taxa_conversao_pct)} · OS sem conversa no WhatsApp: ${semAtual.os_sem_origem_whatsapp}` : undefined}>
+          <span className="kpi-label">WhatsApp → OS{semAtual ? ` · sem. ${dm(semAtual.semana_inicio)}` : ""}</span>
+          <span className="kpi-value" style={{ color: "#2ea8ff" }}>{semAtual ? pct(semAtual.taxa_conversao_pct) : "—"}</span>
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+            {semAtual ? `${semAtual.conversas_novas} conversas · ${semAtual.conversas_convertidas} viraram OS` : "sem dados ainda"}
+          </span>
         </div>
-      )}
+      </div>
 
       {/* KPIs — linha 2: base de dados */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

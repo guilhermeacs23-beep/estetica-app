@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { useOrdenacao } from "@/lib/ordenar";
 import VeiculoForm, { VeiculoFormData } from "@/components/VeiculoForm";
 
 const TIPO_ICON: Record<string, string> = {
@@ -34,6 +35,10 @@ export default function VeiculosClient({ veiculos: ini, tenantId }: { veiculos: 
     (v.marca ?? "").toLowerCase().includes(busca.toLowerCase()) ||
     ((v.clientes as any)?.nome ?? "").toLowerCase().includes(busca.toLowerCase())
   );
+  const COLS: Record<string, string> = { Tipo: "tipo_veiculo", Placa: "placa", Modelo: "modelo", Marca: "marca", Cor: "cor", Ano: "ano", KM: "km", Cliente: "cliente" };
+  const { ordenada, ordem, clicar } = useOrdenacao(filtrados, (v: any, col: string) =>
+    col === "cliente" ? (v.clientes?.nome ?? "") : col === "ano" || col === "km" ? (v[col] == null || v[col] === "" ? null : Number(v[col])) : (v[col] ?? ""),
+    { col: "placa", asc: true });
 
   function abrirNovo() {
     setForm(BLANK); setEditId(null); setErr(""); setModal(true);
@@ -99,7 +104,9 @@ export default function VeiculosClient({ veiculos: ini, tenantId }: { veiculos: 
               {["Tipo","Placa","Modelo","Marca","Cor","Ano","KM","Cliente",""].map(h => (
                 <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: 11,
                   fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase",
-                  letterSpacing: "0.05em", whiteSpace: "nowrap" }}>{h}</th>
+                  letterSpacing: "0.05em", whiteSpace: "nowrap", cursor: COLS[h] ? "pointer" : "default", userSelect: "none" }}
+                  onClick={() => COLS[h] && clicar(COLS[h])} title={COLS[h] ? "Clique para ordenar" : undefined}>
+                  {h}{COLS[h] && <span style={{ marginLeft: 4, opacity: ordem.col === COLS[h] ? 1 : 0.3 }}>{ordem.col === COLS[h] ? (ordem.asc ? "▲" : "▼") : "▲▼"}</span>}</th>
               ))}
             </tr>
           </thead>
@@ -109,7 +116,7 @@ export default function VeiculosClient({ veiculos: ini, tenantId }: { veiculos: 
                 {busca ? "Nenhum veículo encontrado." : "Nenhum veículo cadastrado ainda."}
               </td></tr>
             )}
-            {filtrados.map((v, i) => {
+            {ordenada.map((v: any, i: number) => {
               const corHex = COR_HEX[v.cor] ?? "#888";
               const borderColor = v.cor === "Branco" ? "#ccc" : corHex;
               return (
