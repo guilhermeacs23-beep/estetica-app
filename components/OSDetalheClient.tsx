@@ -73,6 +73,9 @@ export default function OSDetalheClient({ os, profile, funcionarios }: any) {
               → {STATUS_LABEL[proxStatus]}
             </button>
           )}
+          {profile.role !== "tecnico" && (
+            <Link href={`/ordens-de-servico/${os.id}/editar`} className="btn btn-secondary btn-sm">✏️ Editar</Link>
+          )}
           {status === "aguardando" && profile.role !== "tecnico" && (
             <button className="btn btn-danger btn-sm" onClick={() => updateStatus("recusado")}>Recusar</button>
           )}
